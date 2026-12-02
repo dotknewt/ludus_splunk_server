@@ -1,0 +1,799 @@
+---
+- name: Validate HEC management switches
+  ansible.builtin.assert:
+    that:
+      - splunk_server_hec_enabled is boolean
+      - splunk_server_hec_validate is boolean
+      - not splunk_server_hec_validate or splunk_server_hec_enabled
+    fail_msg: HEC switches must be boolean, and validation requires HEC management to be enabled.
+
+- name: Validate HEC listener port type
+  ansible.builtin.assert:
+    that:
+      - splunk_server_hec_port is not boolean
+      - >-
+        splunk_server_hec_port is integer or
+        (splunk_server_hec_port is string and
+         splunk_server_hec_port is match('^[0-9]+\Z'))
+    fail_msg: >-
+      HEC port must be a non-boolean integer or an ASCII-decimal string;
+      value={{ splunk_server_hec_port | to_json }}, type={{ splunk_server_hec_port | type_debug }}.
+  when: splunk_server_hec_enabled
+
+- name: Validate normalized HEC listener port range
+  ansible.builtin.assert:
+    that:
+      - (splunk_server_hec_port | int) >= 1
+      - (splunk_server_hec_port | int) <= 65535
+    fail_msg: >-
+      HEC port must be between 1 and 65535 inclusive;
+      value={{ splunk_server_hec_port | to_json }}, type={{ splunk_server_hec_port | type_debug }},
+      normalized={{ splunk_server_hec_port | int }}.
+  when: splunk_server_hec_enabled
+
+- name: Validate enabled HEC inputs
+  ansible.builtin.assert:
+    that:
+      - splunk_server_hec_app is string
+      - splunk_server_hec_app is match('^[A-Za-z][A-Za-z0-9_-]*$')
+      - splunk_version == '10.6.1.1'
+      - splunk_server_hec_ssl_enabled is boolean
+      - splunk_server_hec_server_cert is string
+      - splunk_server_hec_server_cert | length == 0 or splunk_server_hec_ssl_enabled
+      - splunk_server_hec_token_name is string
+      - splunk_server_hec_token_name is match('^[A-Za-z0-9][A-Za-z0-9._-]*$')
+      - splunk_server_hec_token is string
+      - splunk_server_hec_token | length > 0
+      - splunk_server_hec_indexes is sequence
+      - splunk_server_hec_indexes is not string
+      - splunk_server_hec_indexes is not mapping
+      - splunk_server_hec_indexes | length > 0
+      - >-
+        splunk_server_hec_indexes | unique | length ==
+        splunk_server_hec_indexes | length
+      - >-
+        splunk_server_hec_indexes | select('string') | list | length ==
+        splunk_server_hec_indexes | length
+      - >-
+        splunk_server_hec_indexes |
+        select('match', '^[A-Za-z][A-Za-z0-9_-]*$') | list | length ==
+        splunk_server_hec_indexes | length
+      - splunk_server_hec_default_index is string
+      - splunk_server_hec_default_index in splunk_server_hec_indexes
+      - splunk_server_hec_validate_certs is boolean
+      - splunk_server_hec_ca_path is string
+    fail_msg: >-
+      HEC requires a safe app/token name, nonempty token, valid port, and a
+      unique nonempty index list containing the default index.
+      app={{ splunk_server_hec_app | to_json }} ({{ splunk_server_hec_app | type_debug }}),
+      token_name={{ splunk_server_hec_token_name | to_json }} ({{ splunk_server_hec_token_name | type_debug }}),
+      lab_token={{ splunk_server_hec_token | to_json }} ({{ splunk_server_hec_token | type_debug }}),
+      indexes={{ splunk_server_hec_indexes | to_json }} ({{ splunk_server_hec_indexes | type_debug }}),
+      default_index={{ splunk_server_hec_default_index | to_json }} ({{ splunk_server_hec_default_index | type_debug }}),
+      ssl={{ splunk_server_hec_ssl_enabled | to_json }} ({{ splunk_server_hec_ssl_enabled | type_debug }}),
+      server_cert={{ splunk_server_hec_server_cert | to_json }} ({{ splunk_server_hec_server_cert | type_debug }}),
+      version={{ splunk_version | to_json }}.
+  when: splunk_server_hec_enabled
+
+- name: Validate HEC validation endpoint inputs
+  when: splunk_server_hec_validate
+  block:
+    - name: Check endpoint syntax and listener agreement privately
+      ansible.builtin.assert:
+        that:
+          - splunk_server_hec_validation_endpoint is string
+          - >-
+            splunk_server_hec_validation_endpoint is
+            match('^https?://(?:' ~
+                  '[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?' ~
+                  '(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*' ~
+                  '|\[(?=[0-9A-Fa-f:]*[0-9A-Fa-f])' ~
+                  '(?=[0-9A-Fa-f:]*:)(?![0-9A-Fa-f:]*:::)' ~
+                  '(?![0-9A-Fa-f:]*::[0-9A-Fa-f:]*::)' ~
+                  '[0-9A-Fa-f:]+\]):[0-9]+' ~
+                  '/services/collector/event\Z')
+          - >-
+            (splunk_server_hec_validation_endpoint | urlsplit('port') | int) ==
+            (splunk_server_hec_port | int)
+          - >-
+            splunk_server_hec_validation_endpoint | urlsplit('path') ==
+            '/services/collector/event'
+          - splunk_server_hec_validation_endpoint | urlsplit('query') | length == 0
+          - splunk_server_hec_validation_endpoint | urlsplit('fragment') | length == 0
+          - splunk_server_hec_validation_endpoint | urlsplit('username') is none
+          - splunk_server_hec_validation_endpoint | urlsplit('password') is none
+          - (splunk_server_hec_ssl_enabled and splunk_server_hec_validation_endpoint is match('^https://')) or
+            (not splunk_server_hec_ssl_enabled and splunk_server_hec_validation_endpoint is match('^http://'))
+      # Invalid endpoints can contain external URL credentials before validation.
+      no_log: true
+  rescue:
+    - name: Report invalid HEC validation endpoint without exposing URL credentials
+      ansible.builtin.fail:
+        msg: >-
+          HEC validation endpoint is invalid or could not be parsed. Require a
+          string HTTP(S) URL with an explicit listener port, path
+          /services/collector/event, no userinfo/query/fragment, and scheme
+          matching HEC TLS. Invalid URL and parser text remain protected because
+          they may contain external credentials.
+          expected_port={{ splunk_server_hec_port | int }},
+          expected_tls={{ splunk_server_hec_ssl_enabled | to_json }}.
+
+- name: Inspect explicit HEC server certificate
+  ansible.builtin.stat:
+    path: "{{ splunk_server_hec_server_cert }}"
+  register: splunk_server_hec_server_cert_stat  # noqa: var-naming[no-role-prefix]
+  when:
+    - splunk_server_hec_enabled
+    - splunk_server_hec_server_cert | length > 0
+
+- name: Require explicit HEC server certificate to exist
+  ansible.builtin.assert:
+    that:
+      - splunk_server_hec_server_cert_stat.stat.exists
+      - splunk_server_hec_server_cert_stat.stat.isreg
+    fail_msg: The explicit HEC server certificate must be an existing regular file.
+  when:
+    - splunk_server_hec_enabled
+    - splunk_server_hec_server_cert | length > 0
+
+- name: Inspect explicit HEC validation CA bundle
+  ansible.builtin.stat:
+    path: "{{ splunk_server_hec_ca_path }}"
+  register: splunk_server_hec_ca_stat  # noqa: var-naming[no-role-prefix]
+  when:
+    - splunk_server_hec_validate
+    - splunk_server_hec_ca_path | length > 0
+
+- name: Require explicit HEC validation CA bundle to exist
+  ansible.builtin.assert:
+    that:
+      - splunk_server_hec_ca_stat.stat.exists
+      - splunk_server_hec_ca_stat.stat.isreg
+      - splunk_server_hec_validate_certs
+    fail_msg: >-
+      A custom validation CA must be an existing regular file and is meaningful
+      only with certificate validation enabled.
+  when:
+    - splunk_server_hec_validate
+    - splunk_server_hec_ca_path | length > 0
+
+- name: Verify validation execution identity can read explicit CA bundle
+  ansible.builtin.command:
+    argv: [test, -r, "{{ splunk_server_hec_ca_path }}"]
+  changed_when: false
+  check_mode: false
+  when:
+    - splunk_server_hec_validate
+    - splunk_server_hec_ca_path | length > 0
+
+- name: Read running Splunk process owners
+  ansible.builtin.command:
+    argv: [ps, -o, user=, -C, splunkd]
+  register: splunk_server_hec_process_owners  # noqa: var-naming[no-role-prefix]
+  changed_when: false
+  check_mode: false
+  when: splunk_server_hec_enabled
+
+- name: Require one running Splunk service identity
+  ansible.builtin.assert:
+    that:
+      - splunk_server_hec_process_owners.rc == 0
+      - >-
+        splunk_server_hec_process_owners.stdout_lines | map('trim') |
+        reject('equalto', '') | unique | list | length == 1
+    fail_msg: HEC management requires a running splunkd process with one observable service identity.
+  when: splunk_server_hec_enabled
+
+- name: Record actual Splunk service user  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.set_fact:
+    splunk_server_hec_service_user: >-
+      {{ splunk_server_hec_process_owners.stdout_lines | map('trim') |
+         reject('equalto', '') | first }}
+  when: splunk_server_hec_enabled
+
+- name: Read actual Splunk service primary group
+  ansible.builtin.command:
+    argv: [id, -gn, "{{ splunk_server_hec_service_user }}"]
+  register: splunk_server_hec_service_group_result  # noqa: var-naming[no-role-prefix]
+  changed_when: false
+  check_mode: false
+  when: splunk_server_hec_enabled
+
+- name: Record desired HEC ownership identity
+  ansible.builtin.set_fact:
+    splunk_server_hec_service_group: >-  # noqa: var-naming[no-role-prefix]
+      {{ splunk_server_hec_service_group_result.stdout | trim }}
+    splunk_server_hec_app_path: >-  # noqa: var-naming[no-role-prefix]
+      {{ splunk_server_home }}/etc/apps/{{ splunk_server_hec_app }}
+    splunk_server_hec_state_path: >-  # noqa: var-naming[no-role-prefix]
+      {{ splunk_server_home }}/var/lib/ludus-hec
+    splunk_server_hec_ownership:  # noqa: var-naming[no-role-prefix]
+      owner_id: ludus-linux-splunk-hec
+      app: "{{ splunk_server_hec_app }}"
+      token_name: "{{ splunk_server_hec_token_name }}"
+      indexes: "{{ splunk_server_hec_indexes | sort }}"
+  when: splunk_server_hec_enabled
+
+- name: Verify Splunk service can read explicit server certificate
+  ansible.builtin.command:
+    argv: [test, -r, "{{ splunk_server_hec_server_cert }}"]
+  become: true
+  become_user: "{{ splunk_server_hec_service_user }}"
+  changed_when: false
+  check_mode: false
+  when:
+    - splunk_server_hec_enabled
+    - splunk_server_hec_server_cert | length > 0
+
+- name: Inspect fixed HEC state directory
+  ansible.builtin.stat:
+    path: "{{ splunk_server_hec_state_path }}"
+  register: splunk_server_hec_state_dir_stat  # noqa: var-naming[no-role-prefix]
+  when: splunk_server_hec_enabled
+
+- name: Require a safe fixed HEC state directory path
+  ansible.builtin.assert:
+    that:
+      - not splunk_server_hec_state_dir_stat.stat.exists or
+        (splunk_server_hec_state_dir_stat.stat.isdir and
+        not splunk_server_hec_state_dir_stat.stat.islnk)
+    fail_msg: The fixed HEC state path must be a real directory, not a symlink.
+  when: splunk_server_hec_enabled
+
+- name: Inspect fixed HEC ownership record
+  ansible.builtin.stat:
+    path: "{{ splunk_server_hec_state_path }}/ownership.yml"
+  register: splunk_server_hec_state_record_stat  # noqa: var-naming[no-role-prefix]
+  when: splunk_server_hec_enabled
+
+- name: Require a safe fixed HEC ownership record path
+  ansible.builtin.assert:
+    that:
+      - not splunk_server_hec_state_record_stat.stat.exists or
+        (splunk_server_hec_state_record_stat.stat.isreg and
+        not splunk_server_hec_state_record_stat.stat.islnk)
+    fail_msg: The fixed HEC ownership record must be a regular file, not a symlink.
+  when: splunk_server_hec_enabled
+
+- name: Inspect unresolved HEC restart marker
+  ansible.builtin.stat:
+    path: "{{ splunk_server_hec_state_path }}/pending-restart.yml"
+  register: splunk_server_hec_pending_restart  # noqa: var-naming[no-role-prefix]
+  when: splunk_server_hec_enabled
+
+- name: Require a protected regular pending restart marker
+  ansible.builtin.assert:
+    that:
+      - not splunk_server_hec_pending_restart.stat.exists or
+        (splunk_server_hec_pending_restart.stat.isreg and
+        not splunk_server_hec_pending_restart.stat.islnk and
+        splunk_server_hec_pending_restart.stat.mode == '0600' and
+        splunk_server_hec_pending_restart.stat.pw_name ==
+        splunk_server_hec_service_user and
+        splunk_server_hec_pending_restart.stat.gr_name ==
+        splunk_server_hec_service_group)
+    fail_msg: The pending HEC restart marker is not a protected owned file.
+  when: splunk_server_hec_enabled
+
+- name: Read unresolved HEC restart marker
+  ansible.builtin.slurp:
+    src: "{{ splunk_server_hec_state_path }}/pending-restart.yml"
+  register: splunk_server_hec_pending_restart_content  # noqa: var-naming[no-role-prefix]
+  when:
+    - splunk_server_hec_enabled
+    - splunk_server_hec_pending_restart.stat.exists
+
+- name: Require pending restart marker ownership identity
+  ansible.builtin.assert:
+    that:
+      - >-
+        (splunk_server_hec_pending_restart_content.content | b64decode |
+        from_yaml).owner_id == 'ludus-linux-splunk-hec'
+    fail_msg: The pending HEC restart marker has invalid ownership identity.
+  when:
+    - splunk_server_hec_enabled
+    - splunk_server_hec_pending_restart.stat.exists
+
+- name: Inventory an existing fixed HEC state directory
+  ansible.builtin.find:
+    paths: "{{ splunk_server_hec_state_path }}"
+    recurse: true
+    file_type: file
+  register: splunk_server_hec_existing_state_files  # noqa: var-naming[no-role-prefix]
+  when:
+    - splunk_server_hec_enabled
+    - splunk_server_hec_state_dir_stat.stat.exists
+
+- name: Reject an unowned fixed HEC state directory
+  ansible.builtin.assert:
+    that:
+      - >-
+        not splunk_server_hec_state_dir_stat.stat.exists or
+        splunk_server_hec_state_record_stat.stat.exists or
+        splunk_server_hec_existing_state_files.matched == 0
+    fail_msg: >-
+      The fixed HEC state directory contains files without this role's
+      ownership record.
+  when: splunk_server_hec_enabled
+
+- name: Read existing fixed HEC ownership record
+  ansible.builtin.slurp:
+    src: "{{ splunk_server_hec_state_path }}/ownership.yml"
+  register: splunk_server_hec_existing_state_record  # noqa: var-naming[no-role-prefix]
+  when:
+    - splunk_server_hec_enabled
+    - splunk_server_hec_state_record_stat.stat.exists
+
+- name: Require existing fixed HEC ownership to match requested identity
+  ansible.builtin.assert:
+    that:
+      - >-
+        (splunk_server_hec_existing_state_record.content | b64decode |
+        from_yaml) == splunk_server_hec_ownership
+    fail_msg: >-
+      Existing HEC ownership differs from the requested app, token name, or
+      index set; explicit migration is required.
+  when:
+    - splunk_server_hec_enabled
+    - splunk_server_hec_state_record_stat.stat.exists
+
+- name: Inspect requested HEC app path
+  ansible.builtin.stat:
+    path: "{{ splunk_server_hec_app_path }}"
+  register: splunk_server_hec_app_path_stat  # noqa: var-naming[no-role-prefix]
+  when: splunk_server_hec_enabled
+
+- name: Reject an app path without fixed ownership state
+  ansible.builtin.assert:
+    that:
+      - >-
+        not splunk_server_hec_app_path_stat.stat.exists or
+        splunk_server_hec_state_record_stat.stat.exists
+      - >-
+        not splunk_server_hec_app_path_stat.stat.exists or
+        (splunk_server_hec_app_path_stat.stat.isdir and
+        not splunk_server_hec_app_path_stat.stat.islnk)
+    fail_msg: The requested HEC app path exists without this role's fixed ownership record.
+  when: splunk_server_hec_enabled
+
+- name: Inventory files in an existing HEC app
+  ansible.builtin.find:
+    paths: "{{ splunk_server_hec_app_path }}"
+    recurse: true
+    file_type: file
+  register: splunk_server_hec_existing_app_files  # noqa: var-naming[no-role-prefix]
+  when:
+    - splunk_server_hec_enabled
+    - splunk_server_hec_app_path_stat.stat.exists
+
+- name: Inspect HEC app ownership marker
+  ansible.builtin.stat:
+    path: "{{ splunk_server_hec_app_path }}/ludus-hec-owner.yml"
+  register: splunk_server_hec_app_marker_stat  # noqa: var-naming[no-role-prefix]
+  when:
+    - splunk_server_hec_enabled
+    - splunk_server_hec_app_path_stat.stat.exists
+
+- name: Reject unmarked nonempty HEC app content
+  ansible.builtin.assert:
+    that:
+      - >-
+        splunk_server_hec_app_marker_stat.stat.exists or
+        splunk_server_hec_existing_app_files.matched == 0
+      - >-
+        not splunk_server_hec_app_marker_stat.stat.exists or
+        (splunk_server_hec_app_marker_stat.stat.isreg and
+        not splunk_server_hec_app_marker_stat.stat.islnk)
+    fail_msg: The requested HEC app contains files but lacks the role-owned app marker.
+  when:
+    - splunk_server_hec_enabled
+    - splunk_server_hec_app_path_stat.stat.exists
+
+- name: Read existing HEC app ownership marker
+  ansible.builtin.slurp:
+    src: "{{ splunk_server_hec_app_path }}/ludus-hec-owner.yml"
+  register: splunk_server_hec_existing_app_marker  # noqa: var-naming[no-role-prefix]
+  when:
+    - splunk_server_hec_enabled
+    - splunk_server_hec_app_path_stat.stat.exists
+    - splunk_server_hec_app_marker_stat.stat.exists
+
+- name: Require existing HEC app marker to match requested identity
+  ansible.builtin.assert:
+    that:
+      - >-
+        (splunk_server_hec_existing_app_marker.content | b64decode |
+        from_yaml) == splunk_server_hec_ownership
+    fail_msg: >-
+      Existing HEC app ownership differs from the requested app, token name, or
+      index set; explicit migration is required.
+  when:
+    - splunk_server_hec_enabled
+    - splunk_server_hec_app_path_stat.stat.exists
+    - splunk_server_hec_app_marker_stat.stat.exists
+
+- name: Inventory all Splunk input and index configuration files
+  ansible.builtin.find:
+    paths: "{{ splunk_server_home }}/etc"
+    recurse: true
+    file_type: file
+    patterns:
+      - inputs.conf
+      - indexes.conf
+  register: splunk_server_hec_conf_files  # noqa: var-naming[no-role-prefix]
+  when: splunk_server_hec_enabled
+
+- name: Inventory symlinked Splunk input and index configuration paths
+  ansible.builtin.find:
+    paths: "{{ splunk_server_home }}/etc"
+    recurse: true
+    file_type: link
+    patterns:
+      - inputs.conf
+      - indexes.conf
+  register: splunk_server_hec_conf_links  # noqa: var-naming[no-role-prefix]
+  when: splunk_server_hec_enabled
+
+- name: Reject uninspected symlinked Splunk configuration definitions
+  ansible.builtin.assert:
+    that:
+      - splunk_server_hec_conf_links.matched == 0
+    fail_msg: >-
+      Symlinked inputs.conf or indexes.conf paths cannot be safely classified by
+      this bounded HEC ownership preflight.
+  when: splunk_server_hec_enabled
+
+- name: Read all Splunk input and index definitions
+  ansible.builtin.slurp:
+    src: "{{ item.path }}"
+  loop: "{{ splunk_server_hec_conf_files.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+  register: splunk_server_hec_conf_contents  # noqa: var-naming[no-role-prefix]
+  # Unrelated raw configuration can contain real external credentials.
+  no_log: true
+  when: splunk_server_hec_enabled
+
+- name: Parse every raw Splunk input and index stanza  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.set_fact:
+    splunk_server_hec_raw_parse: >-
+      {{ splunk_server_hec_conf_contents.results |
+         splunk_hec_parse_raw_files }}
+  # Parsed records still contain unrelated raw credential values.
+  no_log: true
+  when: splunk_server_hec_enabled
+
+- name: Verify selected vendor input bytes  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.set_fact:
+    splunk_server_hec_verified_vendor_inputs: >-
+      {{ splunk_server_hec_raw_parse |
+         splunk_hec_verified_vendor_sources({
+           (splunk_server_home ~ '/etc/apps/splunk_httpinput/default/inputs.conf'):
+             '524100c61a7f1640366d86b78ead077f03a5c09e83dd2a60a74ce11cbf155f3d',
+           (splunk_server_home ~ '/etc/system/default/inputs.conf'):
+             'fcb600230352a948926eca671905bb5a4218b927340f5242e30d2dd842a3c9fe'
+         }) }}
+  when: splunk_server_hec_enabled
+
+- name: Require exact selected vendor input provenance
+  ansible.builtin.assert:
+    that:
+      - >-
+        splunk_server_hec_verified_vendor_inputs ==
+        [splunk_server_home ~ '/etc/apps/splunk_httpinput/default/inputs.conf',
+         splunk_server_home ~ '/etc/system/default/inputs.conf']
+    fail_msg: >-
+      A selected Splunk vendor input is absent or differs from its
+      checksum-verified 10.6.1.1 package member.
+      verified={{ splunk_server_hec_verified_vendor_inputs | to_json }};
+      expected={{ [splunk_server_home ~ '/etc/apps/splunk_httpinput/default/inputs.conf',
+                   splunk_server_home ~ '/etc/system/default/inputs.conf'] | to_json }};
+      file_checksums={{ splunk_server_hec_raw_parse.files | to_json }};
+      parser_errors={{ splunk_server_hec_raw_parse.errors | to_json }}.
+  when: splunk_server_hec_enabled
+
+- name: Classify all raw HEC ownership conflicts  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.set_fact:
+    splunk_server_hec_raw_conflicts: >-
+      {{ splunk_server_hec_raw_parse |
+         splunk_hec_raw_conflicts(
+           splunk_server_hec_app_path ~ '/local/inputs.conf',
+           splunk_server_hec_app_path ~ '/local/indexes.conf',
+           splunk_server_home ~ '/etc/system/default/inputs.conf',
+           splunk_server_hec_token_name,
+           splunk_server_hec_token,
+           splunk_server_hec_indexes,
+           (splunk_server_hec_port | int),
+           splunk_server_hec_ssl_enabled,
+           splunk_server_hec_server_cert,
+           splunk_server_hec_verified_vendor_inputs) }}
+  when: splunk_server_hec_enabled
+
+- name: Reject malformed, conflicting, or shadowed raw HEC definitions
+  ansible.builtin.assert:
+    that:
+      - splunk_server_hec_raw_conflicts | length == 0
+    fail_msg: >-
+      Failed expression: splunk_server_hec_raw_conflicts | length == 0;
+      count={{ splunk_server_hec_raw_conflicts | length }};
+      conflicts={{ splunk_server_hec_raw_conflicts | to_json }};
+      parser_errors={{ splunk_server_hec_raw_parse.errors | to_json }};
+      owned_inputs={{ splunk_server_hec_app_path }}/local/inputs.conf;
+      owned_indexes={{ splunk_server_hec_app_path }}/local/indexes.conf.
+  when: splunk_server_hec_enabled
+
+- name: Inspect listener ownership on the requested HEC port
+  ansible.builtin.command:
+    argv:
+      - ss
+      - -H
+      - -ltnp
+      - sport
+      - "="
+      - ":{{ splunk_server_hec_port | int }}"
+  register: splunk_server_hec_port_owner  # noqa: var-naming[no-role-prefix]
+  changed_when: false
+  check_mode: false
+  when: splunk_server_hec_enabled
+
+- name: Reject a requested HEC port owned by another process
+  ansible.builtin.assert:
+    that:
+      - >-
+        splunk_server_hec_port_owner.stdout | trim | length == 0 or
+        'splunkd' in splunk_server_hec_port_owner.stdout
+    fail_msg: The requested HEC port is already owned by a non-Splunk process.
+  when: splunk_server_hec_enabled
+
+- name: Read current effective HEC input provenance
+  ansible.builtin.command:
+    argv:
+      - "{{ splunk_server_home }}/bin/splunk"
+      - btool
+      - inputs
+      - list
+      - --debug
+  register: splunk_server_hec_pre_inputs  # noqa: var-naming[no-role-prefix]
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  no_log: true
+  when: splunk_server_hec_enabled
+
+- name: Check current HEC input collection status  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.import_tasks: hec-btool-status.yml
+  vars:
+    splunk_server_hec_btool_result: "{{ splunk_server_hec_pre_inputs }}"
+    splunk_server_hec_btool_label: inputs list --debug (pre-write)
+  when: splunk_server_hec_enabled
+
+- name: Read current effective index provenance
+  ansible.builtin.command:
+    argv:
+      - "{{ splunk_server_home }}/bin/splunk"
+      - btool
+      - indexes
+      - list
+      - --debug
+  register: splunk_server_hec_pre_indexes  # noqa: var-naming[no-role-prefix]
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  no_log: true
+  when: splunk_server_hec_enabled
+
+- name: Check current index collection status  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.import_tasks: hec-btool-status.yml
+  vars:
+    splunk_server_hec_btool_result: "{{ splunk_server_hec_pre_indexes }}"
+    splunk_server_hec_btool_label: indexes list --debug (pre-write)
+  when: splunk_server_hec_enabled
+
+- name: Read current effective Splunk management listener provenance
+  ansible.builtin.command:
+    argv:
+      - "{{ splunk_server_home }}/bin/splunk"
+      - btool
+      - server
+      - list
+      - httpServer
+      - --debug
+  register: splunk_server_hec_pre_server  # noqa: var-naming[no-role-prefix]
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  no_log: true
+  when: splunk_server_hec_enabled
+
+- name: Check management listener collection status  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.import_tasks: hec-btool-status.yml
+  vars:
+    splunk_server_hec_btool_result: "{{ splunk_server_hec_pre_server }}"
+    splunk_server_hec_btool_label: server list httpServer --debug
+  when: splunk_server_hec_enabled
+
+- name: Read current effective Splunk web listener provenance
+  ansible.builtin.command:
+    argv:
+      - "{{ splunk_server_home }}/bin/splunk"
+      - btool
+      - web
+      - list
+      - settings
+      - --debug
+  register: splunk_server_hec_pre_web  # noqa: var-naming[no-role-prefix]
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  no_log: true
+  when: splunk_server_hec_enabled
+
+- name: Check web listener collection status  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.import_tasks: hec-btool-status.yml
+  vars:
+    splunk_server_hec_btool_result: "{{ splunk_server_hec_pre_web }}"
+    splunk_server_hec_btool_label: web list settings --debug
+  when: splunk_server_hec_enabled
+
+- name: Parse pre-write btool stanza and provenance records  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.set_fact:
+    splunk_server_hec_pre_inputs_parse: >-
+      {{ splunk_server_hec_pre_inputs.stdout | splunk_hec_parse_btool }}
+    splunk_server_hec_pre_indexes_parse: >-
+      {{ splunk_server_hec_pre_indexes.stdout | splunk_hec_parse_btool }}
+    splunk_server_hec_pre_server_parse: >-
+      {{ splunk_server_hec_pre_server.stdout | splunk_hec_parse_btool }}
+    splunk_server_hec_pre_web_parse: >-
+      {{ splunk_server_hec_pre_web.stdout | splunk_hec_parse_btool }}
+  no_log: true
+  when: splunk_server_hec_enabled
+
+- name: Classify known non-HEC listener collisions  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.set_fact:
+    splunk_server_hec_listener_conflicts: >-
+      {{ splunk_server_hec_pre_inputs_parse |
+         splunk_hec_non_hec_listener_conflicts(
+           splunk_server_hec_pre_server_parse,
+           splunk_server_hec_pre_web_parse,
+           (splunk_server_hec_port | int),
+           splunk_receiver_port,
+           splunk_server_mgmt_port,
+           splunk_server_web_port) }}
+  when: splunk_server_hec_enabled
+
+- name: Reject known non-HEC listener collisions before HEC writes
+  ansible.builtin.assert:
+    that:
+      - splunk_server_hec_listener_conflicts | length == 0
+    fail_msg: >-
+      Failed expression: splunk_server_hec_listener_conflicts | length == 0;
+      count={{ splunk_server_hec_listener_conflicts | length }};
+      conflicts={{ splunk_server_hec_listener_conflicts | to_json }};
+      HEC port={{ splunk_server_hec_port | to_json }} ({{ splunk_server_hec_port | type_debug }}),
+      normalized={{ splunk_server_hec_port | int }};
+      receiving={{ splunk_receiver_port | to_json }} ({{ splunk_receiver_port | type_debug }}),
+      management={{ splunk_server_mgmt_port | to_json }} ({{ splunk_server_mgmt_port | type_debug }}),
+      web={{ splunk_server_web_port | to_json }} ({{ splunk_server_web_port | type_debug }}).
+  when: splunk_server_hec_enabled
+
+- name: Classify pre-write effective HEC provenance  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.set_fact:
+    splunk_server_hec_preflight_conflicts: >-
+      {{ splunk_server_hec_pre_inputs_parse |
+         splunk_hec_preflight_effective_conflicts(
+           splunk_server_hec_pre_indexes_parse,
+           splunk_server_hec_app_path ~ '/local/inputs.conf',
+           splunk_server_hec_app_path ~ '/local/indexes.conf',
+           splunk_server_home ~ '/etc/system/default/inputs.conf',
+           splunk_server_hec_token_name,
+           splunk_server_hec_token,
+           splunk_server_hec_indexes,
+           (splunk_server_hec_port | int),
+           splunk_server_hec_ssl_enabled,
+           splunk_server_hec_server_cert,
+           splunk_server_hec_verified_vendor_inputs) }}
+  when: splunk_server_hec_enabled
+
+- name: Reject incompatible pre-write effective HEC provenance
+  ansible.builtin.assert:
+    that:
+      - splunk_server_hec_preflight_conflicts | length == 0
+    fail_msg: >-
+      Failed expression: splunk_server_hec_preflight_conflicts | length == 0;
+      count={{ splunk_server_hec_preflight_conflicts | length }};
+      conflicts={{ splunk_server_hec_preflight_conflicts | to_json }};
+      parser_errors={{ (splunk_server_hec_pre_inputs_parse.errors +
+                         splunk_server_hec_pre_indexes_parse.errors) | to_json }};
+      owned_inputs={{ splunk_server_hec_app_path }}/local/inputs.conf;
+      owned_indexes={{ splunk_server_hec_app_path }}/local/indexes.conf;
+      token_name={{ splunk_server_hec_token_name | to_json }} ({{ splunk_server_hec_token_name | type_debug }});
+      lab_token={{ splunk_server_hec_token | to_json }} ({{ splunk_server_hec_token | type_debug }});
+      indexes={{ splunk_server_hec_indexes | to_json }} ({{ splunk_server_hec_indexes | type_debug }});
+      port={{ splunk_server_hec_port | to_json }} ({{ splunk_server_hec_port | type_debug }}),
+      normalized={{ splunk_server_hec_port | int }};
+      ssl={{ splunk_server_hec_ssl_enabled | to_json }} ({{ splunk_server_hec_ssl_enabled | type_debug }});
+      verified_vendor_inputs={{ splunk_server_hec_verified_vendor_inputs | to_json }};
+      raw_explicit_headers={{ splunk_server_hec_raw_parse.stanzas |
+        selectattr('stanza', 'in', ['http', 'http://' ~ splunk_server_hec_token_name] + splunk_server_hec_indexes) | list | to_json }};
+      effective_parser_stanzas={{ (splunk_server_hec_pre_inputs_parse.stanzas + splunk_server_hec_pre_indexes_parse.stanzas) |
+        selectattr('stanza', 'in', ['http', 'http://' ~ splunk_server_hec_token_name] + splunk_server_hec_indexes) | list | to_json }}.
+      Parser stanzas may include inherited setting sources; raw_explicit_headers records actual raw declarations.
+      Focused effective records (source, stanza, key, value, line):
+      {% for record in splunk_server_hec_pre_inputs_parse.records %}
+      {% if (record.stanza == 'http' and record.key_lower in ['disabled', 'port', 'enablessl', 'servercert']) or
+            (record.stanza == 'http://' ~ splunk_server_hec_token_name and record.key_lower in ['disabled', 'token', 'index', 'indexes']) %}
+      {% if record.key_lower != 'token' or record.source == splunk_server_hec_app_path ~ '/local/inputs.conf' or
+            record.value == splunk_server_hec_token %}
+      {{ record | to_json }}
+      {% else %}
+      {{ (record | combine({'value': '<unowned token withheld: external credential boundary unknown>'})) | to_json }}
+      {% endif %}
+      {% endif %}
+      {% endfor %}
+      {% for record in splunk_server_hec_pre_indexes_parse.records %}
+      {% if record.stanza in splunk_server_hec_indexes and record.key_lower in ['homepath', 'coldpath', 'thawedpath'] %}
+      {{ record | to_json }}
+      {% endif %}
+      {% endfor %}
+  when: splunk_server_hec_enabled
+
+- name: Reject Splunk cluster peer configuration
+  ansible.builtin.command:
+    argv:
+      - "{{ splunk_server_home }}/bin/splunk"
+      - btool
+      - server
+      - list
+      - clustering
+      - --debug
+  register: splunk_server_hec_clustering  # noqa: var-naming[no-role-prefix]
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  no_log: true
+  when: splunk_server_hec_enabled
+
+- name: Check cluster configuration collection status  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.import_tasks: hec-btool-status.yml
+  vars:
+    splunk_server_hec_btool_result: "{{ splunk_server_hec_clustering }}"
+    splunk_server_hec_btool_label: server list clustering --debug
+  when: splunk_server_hec_enabled
+
+- name: Read effective Splunk management TLS configuration
+  ansible.builtin.command:
+    argv:
+      - "{{ splunk_server_home }}/bin/splunk"
+      - btool
+      - server
+      - list
+      - sslConfig
+      - --debug
+  register: splunk_server_hec_management_tls  # noqa: var-naming[no-role-prefix]
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  no_log: true
+  when: splunk_server_hec_enabled
+
+- name: Check management TLS collection status  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.import_tasks: hec-btool-status.yml
+  vars:
+    splunk_server_hec_btool_result: "{{ splunk_server_hec_management_tls }}"
+    splunk_server_hec_btool_label: server list sslConfig --debug
+  when: splunk_server_hec_enabled
+
+- name: Require standalone Splunk context for owned HEC app
+  ansible.builtin.assert:
+    that:
+      - splunk_server_hec_clustering.stdout is not regex('(?i)mode\\s*=\\s*(slave|peer)')
+    fail_msg: Cluster peers have a different precedence tier and are not supported by this owned HEC path.
+  when: splunk_server_hec_enabled
+
+- name: Require management TLS when HEC TLS is enabled
+  ansible.builtin.assert:
+    that:
+      - not splunk_server_hec_ssl_enabled or
+        splunk_server_hec_management_tls.stdout is regex('(?i)enableSplunkdSSL\\s*=\\s*(true|1)')
+    fail_msg: Splunk HEC TLS cannot be enabled while effective management TLS is disabled.
+  when: splunk_server_hec_enabled

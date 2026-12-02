@@ -1,0 +1,346 @@
+---
+- name: Reset add-on state  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.set_fact:
+    splunk_server_enabled_addons: []
+    splunk_server_needed_addons: []
+    splunk_server_addon_status: []
+    splunk_server_missing_addon_lines: []
+
+- name: Validate Splunk add-on switches
+  ansible.builtin.assert:
+    that:
+      - lookup('ansible.builtin.vars', item.switch, default=none) is boolean
+    fail_msg: >-
+      {{ item.switch }} must be boolean; got
+      {{ lookup('ansible.builtin.vars', item.switch, default=none) }} of type
+      {{ lookup('ansible.builtin.vars', item.switch, default=none) | type_debug }}
+  loop: "{{ splunk_server_addons_catalog }}"
+  loop_control:
+    label: "{{ item.switch }}"
+
+- name: Validate missing add-on behavior
+  ansible.builtin.assert:
+    that:
+      - splunk_server_addons_missing in ['fail', 'skip']
+    fail_msg: >-
+      splunk_server_addons_missing must be fail or skip; got
+      {{ splunk_server_addons_missing }} of type
+      {{ splunk_server_addons_missing | type_debug }}
+
+- name: Validate add-on source
+  ansible.builtin.assert:
+    that:
+      - splunk_server_addons_dir is string
+      - >-
+        (splunk_server_addons_dir is match('^smb://[^/]+/[^/]+(/.*)?$'))
+        or (splunk_server_addons_dir is match('^/'))
+    fail_msg: >-
+      splunk_server_addons_dir must be an SMB URL or absolute path; got
+      {{ splunk_server_addons_dir }} of type
+      {{ splunk_server_addons_dir | type_debug }}
+
+- name: Build the enabled Splunk add-on catalog  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.set_fact:
+    splunk_server_enabled_addons: "{{ splunk_server_enabled_addons + [item] }}"
+  loop: "{{ splunk_server_addons_catalog }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: lookup('ansible.builtin.vars', item.switch, default=none) | bool
+
+- name: Parse the SMB add-on source  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.set_fact:
+    splunk_server_addons_is_smb: "{{ splunk_server_addons_dir is match('^smb://') }}"
+    splunk_server_addons_smb_path: >-
+      {{ splunk_server_addons_dir | regex_replace('^smb://', '') |
+      regex_replace('/+$', '') }}
+  when: splunk_server_enabled_addons | length > 0
+
+- name: Parse SMB host, share, and subdirectory  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.set_fact:
+    splunk_server_addons_smb_host: >-
+      {{ splunk_server_addons_smb_path | regex_replace('/.*$', '') }}
+    splunk_server_addons_smb_share_path: >-
+      {{ splunk_server_addons_smb_path | regex_replace('^[^/]+/', '') }}
+    splunk_server_addons_smb_subdir: >-
+      {{ (splunk_server_addons_smb_path | regex_replace('^[^/]+/[^/]+/?', '')) |
+      regex_replace('^/+|/+$', '') }}
+  when:
+    - splunk_server_enabled_addons | length > 0
+    - splunk_server_addons_is_smb
+
+- name: Parse SMB share name  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.set_fact:
+    splunk_server_addons_smb_share: >-
+      {{ splunk_server_addons_smb_share_path | regex_replace('/.*$', '') }}
+  when:
+    - splunk_server_enabled_addons | length > 0
+    - splunk_server_addons_is_smb
+
+- name: Create the add-on cache directory
+  ansible.builtin.file:
+    path: "{{ splunk_server_addons_cache_dir }}"
+    state: directory
+    mode: '0755'
+  when: splunk_server_enabled_addons | length > 0
+
+- name: Check cached add-on archives
+  ansible.builtin.stat:
+    path: "{{ splunk_server_addons_cache_dir }}/{{ item.file }}"
+    checksum_algorithm: sha256
+  loop: "{{ splunk_server_enabled_addons }}"
+  loop_control:
+    label: "{{ item.file }}"
+  register: splunk_server_addon_cache_checks  # noqa: var-naming[no-role-prefix]
+  when: splunk_server_enabled_addons | length > 0
+
+- name: Build the list of archives that need fetching  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.set_fact:
+    splunk_server_needed_addons: "{{ splunk_server_needed_addons + [item.item] }}"
+  loop: "{{ splunk_server_addon_cache_checks.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.file }}"
+  when:
+    - splunk_server_enabled_addons | length > 0
+    - not item.stat.exists or item.stat.checksum != item.item.sha256
+
+- name: Remove stale cached add-on archives
+  ansible.builtin.file:
+    path: "{{ splunk_server_addons_cache_dir }}/{{ item.item.file }}"
+    state: absent
+  loop: "{{ splunk_server_addon_cache_checks.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.file }}"
+  when:
+    - splunk_server_enabled_addons | length > 0
+    - item.stat.exists
+    - item.item.file in (splunk_server_needed_addons | map(attribute='file') | list)
+
+- name: Install smbclient for the add-on source
+  ansible.builtin.apt:
+    name: smbclient
+    state: present
+    update_cache: true
+  register: splunk_server_smbclient_install  # noqa: var-naming[no-role-prefix]
+  failed_when: false
+  when:
+    - splunk_server_enabled_addons | length > 0
+    - splunk_server_needed_addons | length > 0
+    - splunk_server_addons_is_smb
+
+- name: Fetch needed add-ons from SMB source
+  ansible.builtin.command:
+    argv: >-
+      {{
+        [
+          'smbclient',
+          '//' ~ splunk_server_addons_smb_host ~ '/' ~ splunk_server_addons_smb_share,
+          '-N'
+        ]
+        + (
+          ['-D', splunk_server_addons_smb_subdir]
+          if splunk_server_addons_smb_subdir | length > 0 else []
+        )
+        + [
+          '-c',
+          'get ' ~ item.file ~ ' ' ~ splunk_server_addons_cache_dir ~ '/' ~ item.file
+        ]
+      }}
+  loop: "{{ splunk_server_needed_addons }}"
+  loop_control:
+    label: "{{ item.file }}"
+  register: splunk_server_smb_fetch  # noqa: var-naming[no-role-prefix]
+  changed_when: splunk_server_smb_fetch.rc == 0
+  failed_when: false
+  when:
+    - splunk_server_enabled_addons | length > 0
+    - splunk_server_needed_addons | length > 0
+    - splunk_server_addons_is_smb
+
+- name: Remove failed SMB downloads
+  ansible.builtin.file:
+    path: "{{ splunk_server_addons_cache_dir }}/{{ item.item.file }}"
+    state: absent
+  loop: "{{ splunk_server_smb_fetch.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.file }}"
+  when:
+    - splunk_server_enabled_addons | length > 0
+    - splunk_server_addons_is_smb
+    - item is not skipped
+    - (item.rc | default(1)) != 0
+
+- name: Check needed local add-on archives
+  ansible.builtin.stat:
+    path: "{{ splunk_server_addons_dir }}/{{ item.file }}"
+  loop: "{{ splunk_server_needed_addons }}"
+  loop_control:
+    label: "{{ item.file }}"
+  register: splunk_server_local_addon_checks  # noqa: var-naming[no-role-prefix]
+  when:
+    - splunk_server_enabled_addons | length > 0
+    - splunk_server_needed_addons | length > 0
+    - not splunk_server_addons_is_smb
+
+- name: Copy needed local add-on archives
+  ansible.builtin.copy:
+    src: "{{ splunk_server_addons_dir }}/{{ item.item.file }}"
+    dest: "{{ splunk_server_addons_cache_dir }}/{{ item.item.file }}"
+    remote_src: true
+    mode: '0644'
+  loop: "{{ splunk_server_local_addon_checks.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.file }}"
+  when:
+    - splunk_server_enabled_addons | length > 0
+    - splunk_server_needed_addons | length > 0
+    - not splunk_server_addons_is_smb
+    - item.stat.exists
+
+- name: Re-check enabled add-on archives
+  ansible.builtin.stat:
+    path: "{{ splunk_server_addons_cache_dir }}/{{ item.file }}"
+    checksum_algorithm: sha256
+  loop: "{{ splunk_server_enabled_addons }}"
+  loop_control:
+    label: "{{ item.file }}"
+  register: splunk_server_addon_final_checks  # noqa: var-naming[no-role-prefix]
+  when: splunk_server_enabled_addons | length > 0
+
+- name: Classify enabled add-on archives  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.set_fact:
+    splunk_server_addon_status: >-
+      {{ splunk_server_addon_status + [
+         item.item | combine({
+           'status': (
+             'missing' if not item.stat.exists else
+             ('ok' if item.stat.checksum == item.item.sha256 else 'mismatch')
+           ),
+           'actual_sha256': item.stat.checksum | default('missing')
+         })
+      ] }}
+  loop: "{{ splunk_server_addon_final_checks.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.file }}"
+  when: splunk_server_enabled_addons | length > 0
+
+- name: Fail on add-on checksum mismatch
+  ansible.builtin.fail:
+    msg: >-
+      Add-on {{ item.file }} checksum mismatch: expected {{ item.sha256 }},
+      got {{ item.actual_sha256 }}
+  loop: "{{ splunk_server_addon_status }}"
+  loop_control:
+    label: "{{ item.file }}"
+  when:
+    - splunk_server_enabled_addons | length > 0
+    - item.status == 'mismatch'
+
+- name: Build missing add-on warning lines  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.set_fact:
+    splunk_server_missing_addon_lines: >-
+      {{ splunk_server_missing_addon_lines + [
+           item.file ~ ' from ' ~ splunk_server_addons_dir
+           ~ '; download ' ~ item.name ~ ' version ' ~ item.version
+           ~ ' from Splunkbase; disable ' ~ item.switch
+         ] }}
+  loop: "{{ splunk_server_addon_status }}"
+  loop_control:
+    label: "{{ item.file }}"
+  when:
+    - splunk_server_enabled_addons | length > 0
+    - item.status == 'missing'
+
+- name: Fail when enabled add-on archives are missing
+  ansible.builtin.fail:
+    msg: >-
+      Missing Splunk add-on archives: {{
+        splunk_server_missing_addon_lines | join('; ')
+      }}
+  when:
+    - splunk_server_enabled_addons | length > 0
+    - splunk_server_missing_addon_lines | length > 0
+    - splunk_server_addons_missing == 'fail'
+
+- name: Warn when enabled add-on archives are missing
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: Missing Splunk add-on archives: {{
+        splunk_server_missing_addon_lines | join('; ')
+      }}
+  when:
+    - splunk_server_enabled_addons | length > 0
+    - splunk_server_missing_addon_lines | length > 0
+    - splunk_server_addons_missing == 'skip'
+
+- name: Select verified add-ons for installation  # noqa: var-naming[no-role-prefix]
+  ansible.builtin.set_fact:
+    splunk_server_verified_addons: >-
+      {{ splunk_server_addon_status |
+      selectattr('status', 'equalto', 'ok') | list }}
+  when: splunk_server_enabled_addons | length > 0
+
+- name: Check installed add-on directories
+  ansible.builtin.stat:
+    path: "{{ splunk_server_home }}/etc/apps/{{ item.app }}"
+  loop: "{{ splunk_server_verified_addons | default([]) }}"
+  loop_control:
+    label: "{{ item.app }}"
+  register: splunk_server_addon_app_checks  # noqa: var-naming[no-role-prefix]
+  when: splunk_server_enabled_addons | length > 0
+
+- name: Read add-on installation markers
+  ansible.builtin.command:
+    argv:
+      - cat
+      - "{{ splunk_server_addons_cache_dir }}/{{ item.app }}.installed"
+  loop: "{{ splunk_server_verified_addons | default([]) }}"
+  loop_control:
+    label: "{{ item.app }}"
+  register: splunk_server_addon_marker_checks  # noqa: var-naming[no-role-prefix]
+  changed_when: false
+  failed_when: false
+  when: splunk_server_enabled_addons | length > 0
+
+- name: Unpack verified Splunk add-ons
+  ansible.builtin.unarchive:
+    src: "{{ splunk_server_addons_cache_dir }}/{{ splunk_server_addon.file }}"
+    dest: "{{ splunk_server_home }}/etc/apps/"
+    remote_src: true
+    owner: root
+    group: root
+  loop: "{{ splunk_server_verified_addons | default([]) }}"
+  loop_control:
+    loop_var: splunk_server_addon
+    label: "{{ splunk_server_addon.app }}"
+    extended: true
+  notify: Restart Splunk
+  when:
+    - splunk_server_enabled_addons | length > 0
+    - not splunk_server_addon_app_checks.results[ansible_loop.index0].stat.exists
+      or (splunk_server_addon_marker_checks.results[ansible_loop.index0].stdout | trim) != splunk_server_addon.sha256
+
+- name: Write installed add-on markers
+  ansible.builtin.copy:
+    content: "{{ splunk_server_addon.sha256 }}\n"
+    dest: "{{ splunk_server_addons_cache_dir }}/{{ splunk_server_addon.app }}.installed"
+    mode: '0644'
+  loop: "{{ splunk_server_verified_addons | default([]) }}"
+  loop_control:
+    loop_var: splunk_server_addon
+    label: "{{ splunk_server_addon.app }}"
+    extended: true
+  when:
+    - splunk_server_enabled_addons | length > 0
+    - not splunk_server_addon_app_checks.results[ansible_loop.index0].stat.exists
+      or (splunk_server_addon_marker_checks.results[ansible_loop.index0].stdout | trim) != splunk_server_addon.sha256
+
+- name: Set default Splunk search indexes
+  community.general.ini_file:
+    path: "{{ splunk_server_home }}/etc/system/local/authorize.conf"
+    section: role_admin
+    option: srchIndexesDefault
+    value: "{{ splunk_server_default_search_indexes | join(';') }}"
+    state: present
+    mode: '0600'
+  when: splunk_server_default_search_indexes | length > 0
+  notify: Restart Splunk

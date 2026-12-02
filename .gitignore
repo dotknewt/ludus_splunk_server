@@ -1,0 +1,24 @@
+# Files
+.env
+*.swp
+*.swo
+*~
+
+# Agent files
+settings.local.json
+docs/superpowers/
+.superpowers/
+/.opencode/.council-review-tmp/
+
+# OS generated files
+.DS_Store
+
+# Python files
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# Project scratch
+.tmp/
+.ansible/

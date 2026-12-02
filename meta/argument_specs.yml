@@ -1,0 +1,180 @@
+---
+argument_specs:
+  main:
+    short_description: Install Splunk Enterprise on Linux and configure its receiving port.
+    options:
+      splunk_version:
+        type: str
+        required: false
+        default: "10.6.1.1"
+        description: Splunk Enterprise release version.
+      splunk_build:
+        type: str
+        required: false
+        default: "b2ae2962645c"
+        description: Splunk Enterprise release build.
+      splunk_accept_license:
+        type: bool
+        required: false
+        default: false
+        description: Accept the Splunk license; must be true before the role runs.
+      splunk_receiver_port:
+        type: raw
+        required: false
+        default: 9997
+        description: Receiver port configured for forwarders.
+      splunk_server_download_token:
+        type: str
+        required: false
+        default: ""
+        description: Optional token for downloading Splunk Enterprise.
+      splunk_server_install_dir:
+        type: str
+        required: false
+        default: "/opt"
+        description: Splunk Enterprise installation parent directory.
+      splunk_server_home:
+        type: str
+        required: false
+        default: "/opt/splunk"
+        description: Existing Splunk Enterprise installation and configuration home.
+      splunk_server_admin_user:
+        type: str
+        required: false
+        default: "admin"
+        description: Splunk Enterprise administrator username.
+      splunk_server_admin_password:
+        type: str
+        required: false
+        default: "Changeme1!"
+        description: Splunk Enterprise administrator password.
+      splunk_server_web_port:
+        type: int
+        required: false
+        default: 8000
+        description: Splunk Enterprise Web UI port.
+      splunk_server_mgmt_port:
+        type: int
+        required: false
+        default: 8089
+        description: Splunk Enterprise management port.
+      splunk_server_license_file:
+        type: str
+        required: false
+        default: ""
+        description: Optional Splunk license file path.
+      splunk_server_enable_boot_start:
+        type: bool
+        required: false
+        default: true
+        description: Enable Splunk systemd boot start.
+      splunk_server_disable_popups:
+        type: bool
+        required: false
+        default: true
+        description: Disable first-login Splunk Web UI tours.
+      splunk_server_hec_enabled:
+        type: bool
+        required: false
+        default: false
+        description: Manage the role-owned HTTP Event Collector app.
+      splunk_server_hec_validate:
+        type: bool
+        required: false
+        default: false
+        description: Send one authenticated HEC acceptance event after convergence when enabled.
+      splunk_server_hec_app:
+        type: str
+        required: false
+        default: "ludus_hec"
+        description: Stable role-owned HEC app identity.
+      splunk_server_hec_port:
+        type: raw
+        required: false
+        default: 8088
+        description: HEC listener port, as an integer or ASCII decimal string from 1 to 65535.
+      splunk_server_hec_ssl_enabled:
+        type: bool
+        required: false
+        default: true
+        description: Use Splunk's shared management and HEC TLS setting.
+      splunk_server_hec_server_cert:
+        type: str
+        required: false
+        default: ""
+        description: Optional existing certificate path readable by Splunk.
+      splunk_server_hec_token_name:
+        type: str
+        required: false
+        default: "ludus-container-logs"
+        description: Stable role-owned HEC token stanza name.
+      splunk_server_hec_token:
+        type: str
+        required: false
+        default: ""
+        description: Required caller-supplied token when the HEC app is enabled.
+      splunk_server_hec_indexes:
+        type: list
+        elements: str
+        required: false
+        default: []
+        description: Required unique indexes owned by the HEC app when it is enabled.
+      splunk_server_hec_default_index:
+        type: str
+        required: false
+        default: ""
+        description: HEC default index, which must be an owned index when the app is enabled.
+      splunk_server_hec_validation_endpoint:
+        type: str
+        required: false
+        default: ""
+        description: Exact reachable /services/collector/event URL required when HEC validation is enabled.
+      splunk_server_hec_validate_certs:
+        type: bool
+        required: false
+        default: true
+        description: Verify the HEC validation endpoint certificate.
+      splunk_server_hec_ca_path:
+        type: str
+        required: false
+        default: ""
+        description: Optional CA bundle on the Splunk or validation host.
+      splunk_server_addons_cache_dir:
+        type: str
+        required: false
+        default: "/opt/splunk-addons"
+        description: Cache for downloaded add-on archives and install markers.
+      splunk_server_addons_dir:
+        type: str
+        required: false
+        default: "smb://192.0.2.3/readonlyshare/SplunkApps/"
+        description: Anonymous SMB source or an absolute server-local directory for add-on archives.
+      splunk_server_addons_missing:
+        type: str
+        required: false
+        default: fail
+        description: Fail for missing archives, or warn and skip them with `skip`.
+      splunk_server_cim_enabled:
+        type: bool
+        required: false
+        default: true
+        description: Manage the Splunk Common Information Model add-on.
+      splunk_server_default_search_indexes:
+        type: list
+        elements: str
+        required: false
+        default:
+          - main
+          - wineventlog
+          - sysmon
+        description: Search indexes written to role_admin when the list is nonempty.
+      splunk_server_ta_sysmon_enabled:
+        type: bool
+        required: false
+        default: true
+        description: Manage the Splunk Add-on for Sysmon.
+      splunk_server_ta_windows_enabled:
+        type: bool
+        required: false
+        default: true
+        description: Manage the Splunk Add-on for Microsoft Windows.
