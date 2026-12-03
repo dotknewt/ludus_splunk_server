@@ -14,7 +14,6 @@ Installs Splunk Enterprise on Linux for Ludus ranges.
 roles:
   - name: dotknewt.ludus_splunk_server
     src: https://github.com/dotknewt/ludus_splunk_server
-    version: 2.0.0
 collections:
   - name: community.general
 ```
