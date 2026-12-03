@@ -187,10 +187,10 @@ homePath = $SPLUNK_DB/other/db
             "apps/splunk_httpinput/default/inputs.conf",
             BUILTIN_SHA256,
             "splunk_hec_verified_vendor_sources",
-            "splunk_server_hec_verified_vendor_inputs",
+            "ludus_splunk_server_hec_verified_vendor_inputs",
         ):
             self.assertIn(fragment, source)
-        self.assertGreaterEqual(source.count("splunk_server_hec_verified_vendor_inputs"), 3,
+        self.assertGreaterEqual(source.count("ludus_splunk_server_hec_verified_vendor_inputs"), 3,
                                 "verified vendor source must feed raw and effective classifiers")
         raw_carriers = (
             "Read all Splunk input and index definitions",

@@ -1,6 +1,6 @@
 ---
 galaxy_info:
-  role_name: linux_splunk_server
+  role_name: ludus_splunk_server
   author: dotknewt
   description: Installs Splunk Enterprise on Linux for Ludus ranges.
   license: AGPL-3.0-or-later

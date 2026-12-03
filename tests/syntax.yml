@@ -8,11 +8,11 @@
       ansible.builtin.fail:
         msg: This fixture is for --syntax-check only; do not run it normally.
   roles:
-    - role: dotknewt.linux_splunk_server
+    - role: dotknewt.ludus_splunk_server
   vars:
-    splunk_version: "10.6.1.1"  # noqa: var-naming[no-role-prefix]
-    splunk_build: "b2ae2962645c"  # noqa: var-naming[no-role-prefix]
-    splunk_accept_license: true  # noqa: var-naming[no-role-prefix]
-    splunk_receiver_port: 9997  # noqa: var-naming[no-role-prefix]
-    splunk_server_admin_user: admin  # noqa: var-naming[no-role-prefix]
-    splunk_server_admin_password: "Syntax-Only-Password1!"  # noqa: var-naming[no-role-prefix]
+    ludus_splunk_server_version: "10.6.1.1"
+    ludus_splunk_server_build: "b2ae2962645c"
+    ludus_splunk_server_accept_license: true
+    ludus_splunk_server_receiver_port: 9997
+    ludus_splunk_server_admin_user: admin
+    ludus_splunk_server_admin_password: "Syntax-Only-Password1!"

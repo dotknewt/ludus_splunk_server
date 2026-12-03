@@ -15,7 +15,7 @@ EXPECTED_CATALOG = [
         "app": "Splunk_SA_CIM",
         "version": "8.8.0",
         "sha256": "5a3ffb7657a15bb065aacd280296cf74511ad8b6311327bcb1db65c0530c7836",
-        "switch": "splunk_server_cim_enabled",
+        "switch": "ludus_splunk_server_cim_enabled",
     },
     {
         "name": "Splunk Add-on for Microsoft Windows",
@@ -23,7 +23,7 @@ EXPECTED_CATALOG = [
         "app": "Splunk_TA_windows",
         "version": "12.0.0",
         "sha256": "685971810d9e5dfa0db2b9737feb6aaee07957b79fdd3aef62329c7fdcb49723",
-        "switch": "splunk_server_ta_windows_enabled",
+        "switch": "ludus_splunk_server_ta_windows_enabled",
     },
     {
         "name": "Splunk Add-on for Sysmon",
@@ -31,7 +31,7 @@ EXPECTED_CATALOG = [
         "app": "Splunk_TA_microsoft_sysmon",
         "version": "5.0.1",
         "sha256": "e02c0a5801b714f5be4f570348727c3ba60d2b332d6e810d3ea8f5e568c7fe38",
-        "switch": "splunk_server_ta_sysmon_enabled",
+        "switch": "ludus_splunk_server_ta_sysmon_enabled",
     },
 ]
 EXPECTED_SOURCE = "smb://192.0.2.3/readonlyshare/SplunkApps/"
@@ -56,18 +56,18 @@ def _strings(value):
 class AddonsStaticContract(unittest.TestCase):
     def test_catalog_matches_pinned_packages(self):
         variables = _yaml(ROLE / "vars/main.yml")
-        self.assertEqual(variables["splunk_server_addons_catalog"], EXPECTED_CATALOG)
-        for addon in variables["splunk_server_addons_catalog"]:
+        self.assertEqual(variables["ludus_splunk_server_addons_catalog"], EXPECTED_CATALOG)
+        for addon in variables["ludus_splunk_server_addons_catalog"]:
             self.assertRegex(addon["sha256"], re.compile(r"^[0-9a-f]{64}$"))
 
     def test_defaults_enable_catalog_and_set_source_behavior(self):
         defaults = _yaml(ROLE / "defaults/main.yml")
         for addon in EXPECTED_CATALOG:
             self.assertIs(defaults[addon["switch"]], True)
-        self.assertEqual(defaults["splunk_server_addons_dir"], EXPECTED_SOURCE)
-        self.assertEqual(defaults["splunk_server_addons_missing"], "fail")
+        self.assertEqual(defaults["ludus_splunk_server_addons_dir"], EXPECTED_SOURCE)
+        self.assertEqual(defaults["ludus_splunk_server_addons_missing"], "fail")
         self.assertEqual(
-            defaults["splunk_server_default_search_indexes"],
+            defaults["ludus_splunk_server_default_search_indexes"],
             ["main", "wineventlog", "sysmon"],
         )
 
@@ -101,7 +101,7 @@ class AddonsStaticContract(unittest.TestCase):
             any(
                 "fail" in str(task)
                 and "skip" in str(task)
-                and "splunk_server_addons_missing" in str(task)
+                and "ludus_splunk_server_addons_missing" in str(task)
                 for task in assert_tasks
             )
         )
@@ -114,7 +114,7 @@ class AddonsStaticContract(unittest.TestCase):
         self.assertTrue(
             any(
                 item.get("remote_src") is True
-                and item.get("dest") == "{{ splunk_server_home }}/etc/apps/"
+                and item.get("dest") == "{{ ludus_splunk_server_home }}/etc/apps/"
                 and task.get("notify") == "Restart Splunk"
                 for task, item in (
                     (task, task["ansible.builtin.unarchive"])
@@ -164,10 +164,10 @@ class AddonsStaticContract(unittest.TestCase):
         self.assertEqual(
             tasks[0]["ansible.builtin.set_fact"],
             {
-                "splunk_server_enabled_addons": [],
-                "splunk_server_needed_addons": [],
-                "splunk_server_addon_status": [],
-                "splunk_server_missing_addon_lines": [],
+                "ludus_splunk_server_enabled_addons": [],
+                "ludus_splunk_server_needed_addons": [],
+                "ludus_splunk_server_addon_status": [],
+                "ludus_splunk_server_missing_addon_lines": [],
             },
         )
         self.assertTrue(all("ansible.builtin.assert" in task for task in tasks[1:4]))
@@ -187,7 +187,7 @@ class AddonsStaticContract(unittest.TestCase):
         self.assertIn("item.stat.exists", str(remove_task["when"]))
 
         apt_when = str(tasks[apt_index]["when"])
-        self.assertIn("splunk_server_needed_addons | length > 0", apt_when)
+        self.assertIn("ludus_splunk_server_needed_addons | length > 0", apt_when)
 
     def test_unarchive_sets_root_ownership_and_readme_declares_collection(self):
         tasks = _yaml(ROLE / "tasks/addons.yml")
@@ -201,7 +201,7 @@ class AddonsStaticContract(unittest.TestCase):
 
     def test_removed_event_names_app_is_absent(self):
         removed_app = "ludus_" + "".join(("sysmon", "_event_names"))
-        removed_switch = "splunk_server_" + "".join(("sysmon", "_event_names_enabled"))
+        removed_switch = "ludus_splunk_server_" + "".join(("sysmon", "_event_names_enabled"))
         removed_path = ROLE / "files/apps" / removed_app
         self.assertFalse(removed_path.exists())
         for path in ROLE.rglob("*"):
@@ -218,11 +218,11 @@ class AddonsStaticContract(unittest.TestCase):
     def test_readme_documents_addon_inputs_and_publishing(self):
         readme = (ROLE / "README.md").read_text(encoding="utf-8")
         for needle in (
-            "splunk_server_cim_enabled",
-            "splunk_server_ta_windows_enabled",
-            "splunk_server_ta_sysmon_enabled",
-            "splunk_server_addons_dir",
-            "splunk_server_addons_missing",
+            "ludus_splunk_server_cim_enabled",
+            "ludus_splunk_server_ta_windows_enabled",
+            "ludus_splunk_server_ta_sysmon_enabled",
+            "ludus_splunk_server_addons_dir",
+            "ludus_splunk_server_addons_missing",
             "debian@192.0.2.3:/srv/samba/readonlyshare/SplunkApps/",
         ):
             self.assertIn(needle, readme)

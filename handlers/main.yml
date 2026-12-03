@@ -5,16 +5,16 @@
     state: restarted
   listen:
     - Restart Splunk
-    - splunk_server_hec_restart
-  when: splunk_server_enable_boot_start
+    - ludus_splunk_server_hec_restart
+  when: ludus_splunk_server_enable_boot_start
 
 - name: Restart manually managed Splunk for queued configuration changes
   ansible.builtin.command:
-    cmd: "{{ splunk_server_home }}/bin/splunk restart --run-as-root"
+    cmd: "{{ ludus_splunk_server_home }}/bin/splunk restart --run-as-root"
   listen:
     - Restart Splunk
-    - splunk_server_hec_restart
-  when: not splunk_server_enable_boot_start
-  # Keep the approved splunk_server_* namespace rather than directory-derived prefix.
-  register: splunk_server_restart  # noqa: var-naming[no-role-prefix]
-  changed_when: splunk_server_restart.rc == 0
+    - ludus_splunk_server_hec_restart
+  when: not ludus_splunk_server_enable_boot_start
+  # Keep the approved ludus_splunk_server_* namespace rather than directory-derived prefix.
+  register: ludus_splunk_server_restart
+  changed_when: ludus_splunk_server_restart.rc == 0

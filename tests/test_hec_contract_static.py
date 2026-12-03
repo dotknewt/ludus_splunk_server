@@ -21,19 +21,19 @@ REQUIRED = {
 }
 
 EXPECTED_DEFAULTS = {
-    "splunk_server_hec_enabled": False,
-    "splunk_server_hec_validate": False,
-    "splunk_server_hec_app": "ludus_hec",
-    "splunk_server_hec_port": 8088,
-    "splunk_server_hec_ssl_enabled": True,
-    "splunk_server_hec_server_cert": "",
-    "splunk_server_hec_token_name": "ludus-container-logs",
-    "splunk_server_hec_token": "",
-    "splunk_server_hec_indexes": [],
-    "splunk_server_hec_default_index": "",
-    "splunk_server_hec_validation_endpoint": "",
-    "splunk_server_hec_validate_certs": True,
-    "splunk_server_hec_ca_path": "",
+    "ludus_splunk_server_hec_enabled": False,
+    "ludus_splunk_server_hec_validate": False,
+    "ludus_splunk_server_hec_app": "ludus_hec",
+    "ludus_splunk_server_hec_port": 8088,
+    "ludus_splunk_server_hec_ssl_enabled": True,
+    "ludus_splunk_server_hec_server_cert": "",
+    "ludus_splunk_server_hec_token_name": "ludus-container-logs",
+    "ludus_splunk_server_hec_token": "",
+    "ludus_splunk_server_hec_indexes": [],
+    "ludus_splunk_server_hec_default_index": "",
+    "ludus_splunk_server_hec_validation_endpoint": "",
+    "ludus_splunk_server_hec_validate_certs": True,
+    "ludus_splunk_server_hec_ca_path": "",
 }
 
 
@@ -119,12 +119,12 @@ class HecContractStatic(unittest.TestCase):
         tasks = ARTIFACTS.yaml(self, "tasks/hec-preflight.yml", list)
         assertions = "\n".join(task_text(task) for task in tasks if module(task, "assert") is not None)
         required = (
-            "splunk_server_hec_enabled", "splunk_server_hec_validate",
-            "splunk_server_hec_token", "splunk_server_hec_indexes",
-            "splunk_server_hec_default_index", "splunk_server_hec_port",
-            "splunk_server_hec_ssl_enabled", "splunk_server_hec_server_cert",
-            "splunk_server_hec_validation_endpoint", "splunk_server_hec_validate_certs",
-            "splunk_server_hec_ca_path",
+            "ludus_splunk_server_hec_enabled", "ludus_splunk_server_hec_validate",
+            "ludus_splunk_server_hec_token", "ludus_splunk_server_hec_indexes",
+            "ludus_splunk_server_hec_default_index", "ludus_splunk_server_hec_port",
+            "ludus_splunk_server_hec_ssl_enabled", "ludus_splunk_server_hec_server_cert",
+            "ludus_splunk_server_hec_validation_endpoint", "ludus_splunk_server_hec_validate_certs",
+            "ludus_splunk_server_hec_ca_path",
         )
         for variable in required:
             self.assertIn(variable, assertions, f"preflight assertion missing {variable}")
@@ -148,8 +148,8 @@ class HecContractStatic(unittest.TestCase):
         source = "\n".join(task_text(task) for task in tasks)
         for fragment in (
             "splunk_hec_parse_raw_files", "splunk_hec_raw_conflicts",
-            "splunk_server_hec_token", "splunk_hec_parse_btool",
-            "splunk_server_hec_pre_inputs.stdout", "splunk_server_hec_pre_indexes.stdout",
+            "ludus_splunk_server_hec_token", "splunk_hec_parse_btool",
+            "ludus_splunk_server_hec_pre_inputs.stdout", "ludus_splunk_server_hec_pre_indexes.stdout",
             "splunk_hec_preflight_effective_conflicts",
         ):
             self.assertIn(fragment, source, f"preflight does not consume {fragment}")
@@ -163,16 +163,16 @@ class HecContractStatic(unittest.TestCase):
         parser_source = ARTIFACTS.read(self, "filter_plugins/hec_config.py")
         for fragment in (
             "splunk_hec_non_hec_listener_conflicts",
-            "splunk_server_hec_pre_inputs_parse",
-            "splunk_server_hec_pre_server_parse",
-            "splunk_server_hec_pre_web_parse",
-            "splunk_receiver_port",
-            "splunk_server_mgmt_port",
-            "splunk_server_web_port",
+            "ludus_splunk_server_hec_pre_inputs_parse",
+            "ludus_splunk_server_hec_pre_server_parse",
+            "ludus_splunk_server_hec_pre_web_parse",
+            "ludus_splunk_server_receiver_port",
+            "ludus_splunk_server_mgmt_port",
+            "ludus_splunk_server_web_port",
         ):
             self.assertIn(fragment, source, f"listener preflight does not consume {fragment}")
 
-        secret_results = ("splunk_server_hec_clustering", "splunk_server_hec_management_tls")
+        secret_results = ("ludus_splunk_server_hec_clustering", "ludus_splunk_server_hec_management_tls")
         for result in secret_results:
             consumers = [task for task in tasks if result in task_text(task)]
             self.assertTrue(consumers, f"missing discovery or consumer for {result}")
@@ -180,7 +180,7 @@ class HecContractStatic(unittest.TestCase):
                             f"{result} discovery and consumers must be redacted")
 
         listener_tasks = [task for task in tasks
-                          if "splunk_server_hec_listener_conflicts" in task_text(task)]
+                          if "ludus_splunk_server_hec_listener_conflicts" in task_text(task)]
         self.assertGreaterEqual(len(listener_tasks), 2)
         self.assertTrue(all(task.get("no_log") is True for task in listener_tasks))
         for stanza_prefix in ("splunktcp://", "splunktcp-ssl://",
@@ -219,11 +219,13 @@ class HecContractStatic(unittest.TestCase):
     def test_templates_express_listener_token_and_index_contract(self):
         inputs = ARTIFACTS.read(self, "templates/hec-inputs.conf.j2")
         indexes = ARTIFACTS.read(self, "templates/hec-indexes.conf.j2")
-        for fragment in ("[http]", "splunk_server_hec_port", "splunk_server_hec_ssl_enabled",
-                         "splunk_server_hec_token_name", "splunk_server_hec_token",
-                         "splunk_server_hec_default_index", "splunk_server_hec_indexes"):
+        for template in (inputs, indexes):
+            self.assertIn("# Managed by the linux_splunk_server role. Do not edit in place.", template)
+        for fragment in ("[http]", "ludus_splunk_server_hec_port", "ludus_splunk_server_hec_ssl_enabled",
+                         "ludus_splunk_server_hec_token_name", "ludus_splunk_server_hec_token",
+                         "ludus_splunk_server_hec_default_index", "ludus_splunk_server_hec_indexes"):
             self.assertIn(fragment, inputs)
-        for fragment in ("splunk_server_hec_indexes", "homePath", "coldPath", "thawedPath"):
+        for fragment in ("ludus_splunk_server_hec_indexes", "homePath", "coldPath", "thawedPath"):
             self.assertIn(fragment, indexes)
 
     def test_restart_notification_follows_fatal_effective_check(self):
@@ -231,7 +233,7 @@ class HecContractStatic(unittest.TestCase):
         checks = [index for index, task in enumerate(tasks)
                   if "btool" in task_text(task) and "--debug" in task_text(task)]
         notifiers = [index for index, task in enumerate(tasks)
-                     if "splunk_server_hec_restart" in str(task.get("notify", ""))]
+                     if "ludus_splunk_server_hec_restart" in str(task.get("notify", ""))]
         self.assertTrue(checks, "missing post-write effective btool --debug check")
         self.assertTrue(notifiers, "missing HEC restart notification")
         self.assertLess(max(checks), min(notifiers), "restart notification must follow effective checks")
@@ -244,9 +246,9 @@ class HecContractStatic(unittest.TestCase):
         source = "\n".join(task_text(task) for task in tasks)
         self.assertIn("splunk_hec_parse_btool", source)
         self.assertIn("splunk_hec_effective_conflicts", source)
-        self.assertIn("splunk_server_hec_effective_inputs_parse", source)
-        self.assertIn("splunk_server_hec_effective_indexes_parse", source)
-        self.assertIn("splunk_server_hec_effective_conflicts | length == 0", source)
+        self.assertIn("ludus_splunk_server_hec_effective_inputs_parse", source)
+        self.assertIn("ludus_splunk_server_hec_effective_indexes_parse", source)
+        self.assertIn("ludus_splunk_server_hec_effective_conflicts | length == 0", source)
 
     def test_pending_intent_precedes_active_replacement_and_survives_readiness(self):
         tasks = ARTIFACTS.yaml(self, "tasks/hec.yml", list)
@@ -276,13 +278,13 @@ class HecContractStatic(unittest.TestCase):
     def test_handler_topic_has_exclusive_systemd_and_manual_paths(self):
         handlers = ARTIFACTS.yaml(self, "handlers/main.yml", list)
         owned = [task for task in handlers
-                 if "splunk_server_hec_restart" in task.get("listen", [])]
+                 if "ludus_splunk_server_hec_restart" in task.get("listen", [])]
         self.assertEqual(len(handlers), 2, "one handler pair must deduplicate all restart topics")
         self.assertEqual(len(owned), 2, "HEC topic needs systemd and manual restart handlers")
         self.assertTrue(all("Restart Splunk" in task.get("listen", []) for task in owned))
         conditions = "\n".join(str(task.get("when", "")) for task in owned)
-        self.assertIn("splunk_server_enable_boot_start", conditions)
-        self.assertRegex(conditions, r"not splunk_server_enable_boot_start")
+        self.assertIn("ludus_splunk_server_enable_boot_start", conditions)
+        self.assertRegex(conditions, r"not ludus_splunk_server_enable_boot_start")
 
     def test_validation_requires_redacted_http_200_and_json_code_zero(self):
         tasks = ARTIFACTS.yaml(self, "tasks/hec-validate.yml", list)
@@ -291,9 +293,9 @@ class HecContractStatic(unittest.TestCase):
         self.assertTrue(all(task.get("no_log") is True for task in uri_tasks))
         self.assertTrue(any(module(task, "uri").get("status_code") == 200 for task in uri_tasks))
         uri_text = "\n".join(task_text(task) for task in uri_tasks)
-        for variable in ("splunk_server_hec_validation_endpoint", "splunk_server_hec_token",
-                         "splunk_server_hec_default_index", "splunk_server_hec_validate_certs",
-                         "splunk_server_hec_ca_path"):
+        for variable in ("ludus_splunk_server_hec_validation_endpoint", "ludus_splunk_server_hec_token",
+                         "ludus_splunk_server_hec_default_index", "ludus_splunk_server_hec_validate_certs",
+                         "ludus_splunk_server_hec_ca_path"):
             self.assertIn(variable, uri_text, f"HEC URI validation missing {variable}")
         assertions = "\n".join(task_text(task) for task in tasks if module(task, "assert") is not None)
         self.assertRegex(assertions, r"\.json\.code\s*==\s*0|\['code'\]\s*==\s*0",
@@ -303,14 +305,14 @@ class HecContractStatic(unittest.TestCase):
         for name in ("tasks/hec.yml", "tasks/hec-preflight.yml", "tasks/hec-validate.yml"):
             tasks = ARTIFACTS.yaml(self, name, list)
             exposed = [task.get("name", "unnamed") for task in tasks
-                       if "splunk_server_hec_token" in task_text(task) and task.get("no_log") is not True]
+                       if "ludus_splunk_server_hec_token" in task_text(task) and task.get("no_log") is not True]
             self.assertFalse(exposed, f"token-bearing tasks without no_log in {name}: {exposed}")
 
     def test_no_debug_task_discloses_admin_password(self):
         for name in ("tasks/main.yml", "tasks/hec.yml", "tasks/hec-preflight.yml", "tasks/hec-validate.yml"):
             tasks = ARTIFACTS.yaml(self, name, list)
             debug_text = "\n".join(task_text(task) for task in tasks if module(task, "debug") is not None)
-            self.assertNotIn("splunk_server_admin_password", debug_text,
+            self.assertNotIn("ludus_splunk_server_admin_password", debug_text,
                              f"debug output in {name} references the admin password")
 
 

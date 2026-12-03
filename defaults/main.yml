@@ -2,44 +2,44 @@
 # Shared release and acceptance inputs are supplied by global_role_vars.
 # Shared and server-specific names are the approved public namespace, not the
 # source-directory prefix expected by the var-naming rule.
-splunk_version: "10.6.1.1"  # noqa: var-naming[no-role-prefix]
-splunk_build: "b2ae2962645c"  # noqa: var-naming[no-role-prefix]
-splunk_accept_license: false  # noqa: var-naming[no-role-prefix]
-splunk_receiver_port: 9997  # noqa: var-naming[no-role-prefix]
+ludus_splunk_server_version: "10.6.1.1"
+ludus_splunk_server_build: "b2ae2962645c"
+ludus_splunk_server_accept_license: false
+ludus_splunk_server_receiver_port: 9997
 
 # Splunk Enterprise server-specific settings.
-splunk_server_download_token: ""  # noqa: var-naming[no-role-prefix]
-splunk_server_install_dir: "/opt"  # noqa: var-naming[no-role-prefix]
-splunk_server_home: "/opt/splunk"  # noqa: var-naming[no-role-prefix]
-splunk_server_admin_user: "admin"  # noqa: var-naming[no-role-prefix]
-splunk_server_admin_password: "Changeme1!"  # noqa: var-naming[no-role-prefix]
-splunk_server_web_port: 8000  # noqa: var-naming[no-role-prefix]
-splunk_server_mgmt_port: 8089  # noqa: var-naming[no-role-prefix]
-splunk_server_license_file: ""  # noqa: var-naming[no-role-prefix]
-splunk_server_enable_boot_start: true  # noqa: var-naming[no-role-prefix]
-splunk_server_disable_popups: true  # noqa: var-naming[no-role-prefix]
+ludus_splunk_server_download_token: ""
+ludus_splunk_server_install_dir: "/opt"
+ludus_splunk_server_home: "/opt/splunk"
+ludus_splunk_server_admin_user: "admin"
+ludus_splunk_server_admin_password: "Changeme1!"
+ludus_splunk_server_web_port: 8000
+ludus_splunk_server_mgmt_port: 8089
+ludus_splunk_server_license_file: ""
+ludus_splunk_server_enable_boot_start: true
+ludus_splunk_server_disable_popups: true
 
 # Optional role-owned HTTP Event Collector app. False switches stop management;
 # they are not removal or credential-rotation requests.
-splunk_server_hec_enabled: false  # noqa: var-naming[no-role-prefix]
-splunk_server_hec_validate: false  # noqa: var-naming[no-role-prefix]
-splunk_server_hec_app: "ludus_hec"  # noqa: var-naming[no-role-prefix]
-splunk_server_hec_port: 8088  # noqa: var-naming[no-role-prefix]
-splunk_server_hec_ssl_enabled: true  # noqa: var-naming[no-role-prefix]
-splunk_server_hec_server_cert: ""  # noqa: var-naming[no-role-prefix]
-splunk_server_hec_token_name: "ludus-container-logs"  # noqa: var-naming[no-role-prefix]
-splunk_server_hec_token: ""  # noqa: var-naming[no-role-prefix]
-splunk_server_hec_indexes: []  # noqa: var-naming[no-role-prefix]
-splunk_server_hec_default_index: ""  # noqa: var-naming[no-role-prefix]
-splunk_server_hec_validation_endpoint: ""  # noqa: var-naming[no-role-prefix]
-splunk_server_hec_validate_certs: true  # noqa: var-naming[no-role-prefix]
-splunk_server_hec_ca_path: ""  # noqa: var-naming[no-role-prefix]
+ludus_splunk_server_hec_enabled: false
+ludus_splunk_server_hec_validate: false
+ludus_splunk_server_hec_app: "ludus_hec"
+ludus_splunk_server_hec_port: 8088
+ludus_splunk_server_hec_ssl_enabled: true
+ludus_splunk_server_hec_server_cert: ""
+ludus_splunk_server_hec_token_name: "ludus-container-logs"
+ludus_splunk_server_hec_token: ""
+ludus_splunk_server_hec_indexes: []
+ludus_splunk_server_hec_default_index: ""
+ludus_splunk_server_hec_validation_endpoint: ""
+ludus_splunk_server_hec_validate_certs: true
+ludus_splunk_server_hec_ca_path: ""
 
 # Splunkbase add-ons and search defaults.
-splunk_server_addons_cache_dir: "/opt/splunk-addons"  # noqa: var-naming[no-role-prefix]
-splunk_server_addons_dir: "smb://192.0.2.3/readonlyshare/SplunkApps/"  # noqa: var-naming[no-role-prefix]
-splunk_server_addons_missing: fail  # noqa: var-naming[no-role-prefix]
-splunk_server_cim_enabled: true  # noqa: var-naming[no-role-prefix]
-splunk_server_default_search_indexes: [main, wineventlog, sysmon]  # noqa: var-naming[no-role-prefix]
-splunk_server_ta_sysmon_enabled: true  # noqa: var-naming[no-role-prefix]
-splunk_server_ta_windows_enabled: true  # noqa: var-naming[no-role-prefix]
+ludus_splunk_server_addons_cache_dir: "/opt/splunk-addons"
+ludus_splunk_server_addons_dir: "smb://192.0.2.3/readonlyshare/SplunkApps/"
+ludus_splunk_server_addons_missing: fail
+ludus_splunk_server_cim_enabled: true
+ludus_splunk_server_default_search_indexes: [main, wineventlog, sysmon]
+ludus_splunk_server_ta_sysmon_enabled: true
+ludus_splunk_server_ta_windows_enabled: true

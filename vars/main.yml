@@ -1,20 +1,20 @@
 ---
-splunk_server_addons_catalog:  # noqa: var-naming[no-role-prefix]
+ludus_splunk_server_addons_catalog:
   - name: Splunk Common Information Model
     file: splunk_CIM_app.tgz
     app: Splunk_SA_CIM
     version: "8.8.0"
     sha256: 5a3ffb7657a15bb065aacd280296cf74511ad8b6311327bcb1db65c0530c7836
-    switch: splunk_server_cim_enabled
+    switch: ludus_splunk_server_cim_enabled
   - name: Splunk Add-on for Microsoft Windows
     file: splunk-add-on-for-microsoft-windows_1200.spl
     app: Splunk_TA_windows
     version: "12.0.0"
     sha256: 685971810d9e5dfa0db2b9737feb6aaee07957b79fdd3aef62329c7fdcb49723
-    switch: splunk_server_ta_windows_enabled
+    switch: ludus_splunk_server_ta_windows_enabled
   - name: Splunk Add-on for Sysmon
     file: splunk-add-on-for-sysmon_501.spl
     app: Splunk_TA_microsoft_sysmon
     version: "5.0.1"
     sha256: e02c0a5801b714f5be4f570348727c3ba60d2b332d6e810d3ea8f5e568c7fe38
-    switch: splunk_server_ta_sysmon_enabled
+    switch: ludus_splunk_server_ta_sysmon_enabled

@@ -27,8 +27,8 @@ HEC_TASKS_PATH = Path(sys.argv[3])
 HEC_TEMPLATE_PATH = Path(sys.argv[4])
 sys.argv[1:] = []
 
-PORT_TOKEN = re.compile(r"\bsplunk_server_hec_port\b(?!_)")
-NORMALIZED_PORT = re.compile(r"\bsplunk_server_hec_port\s*\|\s*int\b")
+PORT_TOKEN = re.compile(r"\bludus_splunk_server_hec_port\b(?!_)")
+NORMALIZED_PORT = re.compile(r"\bludus_splunk_server_hec_port\s*\|\s*int\b")
 
 VALID = (1, 8088, 65535, "1", "08088", "65535")
 INVALID = (
@@ -71,7 +71,7 @@ def port_predicates(tasks):
             continue
         for condition in assertion.get("that", []):
             text = str(condition)
-            if PORT_TOKEN.search(text) and "splunk_server_hec_validation_endpoint" not in text:
+            if PORT_TOKEN.search(text) and "ludus_splunk_server_hec_validation_endpoint" not in text:
                 predicates.append(text)
     return predicates
 
@@ -89,7 +89,7 @@ class HecPortContract(unittest.TestCase):
         cls.endpoint_predicates = []
         for task in walk_tasks(cls.preflight):
             assertion = module(task, "assert")
-            if isinstance(assertion, dict) and "splunk_server_hec_validation_endpoint" in task_text(task):
+            if isinstance(assertion, dict) and "ludus_splunk_server_hec_validation_endpoint" in task_text(task):
                 cls.endpoint_predicates.extend(str(item) for item in assertion.get("that", []))
 
     def evaluate_native(self, variables, predicates):
@@ -123,13 +123,13 @@ class HecPortContract(unittest.TestCase):
         for value in VALID:
             with self.subTest(valid=repr(value)):
                 result = self.evaluate_native(
-                    {"splunk_server_hec_port": value}, self.predicates)
+                    {"ludus_splunk_server_hec_port": value}, self.predicates)
                 self.assertEqual(result.returncode, 0,
                                  f"valid port {value!r} rejected:\n{result.stdout}\n{result.stderr}")
         for value in INVALID:
             with self.subTest(invalid=repr(value)):
                 result = self.evaluate_native(
-                    {"splunk_server_hec_port": value}, self.predicates)
+                    {"ludus_splunk_server_hec_port": value}, self.predicates)
                 self.assertNotEqual(result.returncode, 0,
                                     f"invalid port {value!r} accepted")
 
@@ -153,7 +153,7 @@ class HecPortContract(unittest.TestCase):
 
     def test_validation_endpoint_is_correlated_with_normalized_listener_port(self):
         endpoint_tasks = [task for task in self.preflight
-                          if "splunk_server_hec_validation_endpoint" in task_text(task)]
+                          if "ludus_splunk_server_hec_validation_endpoint" in task_text(task)]
         self.assertTrue(endpoint_tasks, "missing HEC validation endpoint contract")
         endpoint_text = "\n".join(task_text(task) for task in endpoint_tasks)
         self.assertRegex(endpoint_text, NORMALIZED_PORT,
@@ -163,17 +163,17 @@ class HecPortContract(unittest.TestCase):
         self.assertTrue(self.endpoint_predicates,
                         "production preflight has no validation endpoint predicates")
         common = {
-            "splunk_server_hec_port": "08088",
-            "splunk_server_hec_ssl_enabled": True,
+            "ludus_splunk_server_hec_port": "08088",
+            "ludus_splunk_server_hec_ssl_enabled": True,
         }
         matching = self.evaluate_native(
-            {**common, "splunk_server_hec_validation_endpoint":
+            {**common, "ludus_splunk_server_hec_validation_endpoint":
              "https://127.0.0.1:8088/services/collector/event"},
             self.endpoint_predicates)
         self.assertEqual(matching.returncode, 0,
                          f"matching normalized endpoint rejected:\n{matching.stdout}\n{matching.stderr}")
         mismatched = self.evaluate_native(
-            {**common, "splunk_server_hec_validation_endpoint":
+            {**common, "ludus_splunk_server_hec_validation_endpoint":
              "https://127.0.0.1:8089/services/collector/event"},
             self.endpoint_predicates)
         self.assertNotEqual(mismatched.returncode, 0,
@@ -181,8 +181,8 @@ class HecPortContract(unittest.TestCase):
 
     def test_production_endpoint_predicates_reject_malformed_authorities_and_suffixes(self):
         common = {
-            "splunk_server_hec_port": "8088",
-            "splunk_server_hec_ssl_enabled": True,
+            "ludus_splunk_server_hec_port": "8088",
+            "ludus_splunk_server_hec_ssl_enabled": True,
         }
         valid = (
             "https://splunk.example:8088/services/collector/event",
@@ -203,14 +203,14 @@ class HecPortContract(unittest.TestCase):
         for endpoint in valid:
             with self.subTest(valid_endpoint=endpoint):
                 result = self.evaluate_native(
-                    {**common, "splunk_server_hec_validation_endpoint": endpoint},
+                    {**common, "ludus_splunk_server_hec_validation_endpoint": endpoint},
                     self.endpoint_predicates)
                 self.assertEqual(result.returncode, 0,
                                  f"valid endpoint rejected: {endpoint!r}\n{result.stdout}\n{result.stderr}")
         for endpoint in invalid:
             with self.subTest(invalid_endpoint=repr(endpoint)):
                 result = self.evaluate_native(
-                    {**common, "splunk_server_hec_validation_endpoint": endpoint},
+                    {**common, "ludus_splunk_server_hec_validation_endpoint": endpoint},
                     self.endpoint_predicates)
                 self.assertNotEqual(result.returncode, 0,
                                     f"malformed endpoint accepted: {endpoint!r}")
