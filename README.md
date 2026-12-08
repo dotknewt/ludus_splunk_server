@@ -347,6 +347,8 @@ path is not verified on a live server. When the search index list is nonempty,
 the role sets `srchIndexesDefault` to the semicolon-separated list.
 The PSTree app directory name is taken from the upstream `app.conf` and is not
 yet confirmed against the archive on a live server.
+After a failed deploy that installed an add-on, restart Splunk once before
+rerunning the role.
 
 #### Publishing the archives
 

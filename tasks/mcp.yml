@@ -53,8 +53,8 @@
       - 409
     validate_certs: false
   register: ludus_splunk_server_mcp_encryption_key_result
-  changed_when: ludus_splunk_server_mcp_encryption_key_result.status != 409
-  until: ludus_splunk_server_mcp_encryption_key_result.status in [200, 201, 409]
+  changed_when: ludus_splunk_server_mcp_encryption_key_result.status in [200, 201]
+  until: ludus_splunk_server_mcp_encryption_key_result.status in [200, 201, 400, 401, 403, 409]
   retries: 30
   delay: 2
   when:

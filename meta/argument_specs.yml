@@ -87,7 +87,10 @@ argument_specs:
         type: str
         required: false
         default: "allow_all"
-        description: "Value for allowedDomainList in alert_actions.conf [email]: allow_all, deny_all, or a comma-separated domain list. Empty leaves the setting unmanaged."
+        description: >-
+          Value for allowedDomainList in alert_actions.conf [email]: allow_all,
+          deny_all, or a comma-separated domain list. Empty leaves the setting
+          unmanaged.
       ludus_splunk_server_hec_enabled:
         type: bool
         required: false

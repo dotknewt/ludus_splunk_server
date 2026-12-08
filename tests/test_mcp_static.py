@@ -32,11 +32,13 @@ def _iter_tasks(tasks):
 
 def _assert_no_mcp_delete(tasks, source="<in-memory>"):
     for task in _iter_tasks(tasks):
-        uri = task.get("ansible.builtin.uri", {})
-        if not isinstance(uri, dict):
-            continue
-        if uri.get("method") == "DELETE" and "mcp_token" in uri.get("url", ""):
-            raise AssertionError(source)
+        for module_name in ("ansible.builtin.uri", "uri"):
+            uri = task.get(module_name, {})
+            if not isinstance(uri, dict):
+                continue
+            method = str(uri.get("method", "")).upper()
+            if method == "DELETE" and "mcp_token" in uri.get("url", ""):
+                raise AssertionError(source)
 
 
 class McpStaticContract(unittest.TestCase):
@@ -129,10 +131,20 @@ class McpStaticContract(unittest.TestCase):
         )
         self.assertEqual(uri["method"], "POST")
         self.assertEqual(uri["status_code"], [200, 201, 409])
-        self.assertIn("status != 409", task["changed_when"])
+        self.assertEqual(
+            task["until"],
+            "ludus_splunk_server_mcp_encryption_key_result.status "
+            "in [200, 201, 400, 401, 403, 409]",
+        )
+        self.assertIn("status in [200, 201]", task["changed_when"])
+        self.assertNotIn("409", task["changed_when"])
         self.assertTrue(uri["force_basic_auth"])
         self.assertFalse(uri["validate_certs"])
         self.assertIn("until", task)
+        self.assertIsInstance(task["retries"], int)
+        self.assertGreater(task["retries"], 0)
+        self.assertIsInstance(task["delay"], int)
+        self.assertGreater(task["delay"], 0)
         self.assertEqual(task["retries"], 30)
         self.assertEqual(task["delay"], 2)
 
@@ -171,8 +183,16 @@ class McpStaticContract(unittest.TestCase):
                 }
             }
         ]
+        short_form_probe = [
+            {
+                "uri": {
+                    "method": "delete",
+                    "url": "https://127.0.0.1/services/mcp_token/token",
+                }
+            }
+        ]
 
-        for probe in (nested_probe, handler_probe):
+        for probe in (nested_probe, handler_probe, short_form_probe):
             with self.assertRaises(AssertionError):
                 _assert_no_mcp_delete(probe)
 
