@@ -41,5 +41,6 @@ ludus_splunk_server_addons_dir: "smb://192.0.2.3/readonlyshare/SplunkApps/"
 ludus_splunk_server_addons_missing: fail
 ludus_splunk_server_cim_enabled: true
 ludus_splunk_server_default_search_indexes: [main, wineventlog, sysmon]
+ludus_splunk_server_mcp_enabled: true
 ludus_splunk_server_ta_sysmon_enabled: true
 ludus_splunk_server_ta_windows_enabled: true

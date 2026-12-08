@@ -168,6 +168,11 @@ argument_specs:
           - wineventlog
           - sysmon
         description: Search indexes written to role_admin when the list is nonempty.
+      ludus_splunk_server_mcp_enabled:
+        type: bool
+        required: false
+        default: true
+        description: Manage the Splunk MCP Server app.
       ludus_splunk_server_ta_sysmon_enabled:
         type: bool
         required: false

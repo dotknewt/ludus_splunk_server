@@ -56,6 +56,7 @@ role_vars:
   ludus_splunk_server_addons_missing: fail
   ludus_splunk_server_cim_enabled: true
   ludus_splunk_server_default_search_indexes: ["main", "wineventlog", "sysmon"]
+  ludus_splunk_server_mcp_enabled: true
   ludus_splunk_server_ta_sysmon_enabled: true
   ludus_splunk_server_ta_windows_enabled: true
 ```
@@ -96,6 +97,7 @@ role_vars:
 | `ludus_splunk_server_addons_missing` | str | `fail` | no | Fail for missing archives, or warn and skip them with `skip`. |
 | `ludus_splunk_server_cim_enabled` | bool | `true` | no | Manage the Splunk Common Information Model add-on. |
 | `ludus_splunk_server_default_search_indexes` | list | `["main", "wineventlog", "sysmon"]` | no | Search indexes written to role_admin when the list is nonempty. |
+| `ludus_splunk_server_mcp_enabled` | bool | `true` | no | Manage the Splunk MCP Server app. |
 | `ludus_splunk_server_ta_sysmon_enabled` | bool | `true` | no | Manage the Splunk Add-on for Sysmon. |
 | `ludus_splunk_server_ta_windows_enabled` | bool | `true` | no | Manage the Splunk Add-on for Microsoft Windows. |
 
@@ -256,24 +258,28 @@ their SHA256 values, and unpacks enabled add-ons into
 | Splunk Common Information Model | `Splunk_SA_CIM` | `8.8.0` | `splunk_CIM_app.tgz` | `5a3ffb7657a15bb065aacd280296cf74511ad8b6311327bcb1db65c0530c7836` | `ludus_splunk_server_cim_enabled` |
 | Splunk Add-on for Microsoft Windows | `Splunk_TA_windows` | `12.0.0` | `splunk-add-on-for-microsoft-windows_1200.spl` | `685971810d9e5dfa0db2b9737feb6aaee07957b79fdd3aef62329c7fdcb49723` | `ludus_splunk_server_ta_windows_enabled` |
 | Splunk Add-on for Sysmon | `Splunk_TA_microsoft_sysmon` | `5.0.1` | `splunk-add-on-for-sysmon_501.spl` | `e02c0a5801b714f5be4f570348727c3ba60d2b332d6e810d3ea8f5e568c7fe38` | `ludus_splunk_server_ta_sysmon_enabled` |
+| Splunk MCP Server | `Splunk_MCP_Server` | `2.2.0` | `splunk-mcp-server_220.tgz` | `520970d7454a84df86dcc90ede1a7eef6fe815001aa561efb8aa63d9d1027888` | `ludus_splunk_server_mcp_enabled` |
 
 The default source is the Ludus file share. A missing or unreachable archive
 fails when `ludus_splunk_server_addons_missing` is `fail`; `skip` prints a warning
 and continues with available archives. A checksum mismatch always fails.
 Setting an add-on switch to `false` stops management but does not uninstall an
-already-installed app. When the search index list is nonempty, the role sets
-`srchIndexesDefault` to the semicolon-separated list.
+already-installed app. The role only installs the Splunk MCP Server app;
+create its encryption key and tokens in the app afterwards. When the search
+index list is nonempty, the role sets `srchIndexesDefault` to the
+semicolon-separated list.
 
 #### Publishing the archives
 
 ```text
 # once, as a Ludus admin
 ludus range deploy -t share
-# after downloading the three packages from Splunkbase
+# after downloading the four packages from Splunkbase
 ssh debian@192.0.2.3 mkdir -p /srv/samba/readonlyshare/SplunkApps
 scp splunk_CIM_app.tgz \
     splunk-add-on-for-microsoft-windows_1200.spl \
     splunk-add-on-for-sysmon_501.spl \
+    splunk-mcp-server_220.tgz \
     debian@192.0.2.3:/srv/samba/readonlyshare/SplunkApps/
 ```
 

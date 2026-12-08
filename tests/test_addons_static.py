@@ -33,6 +33,14 @@ EXPECTED_CATALOG = [
         "sha256": "e02c0a5801b714f5be4f570348727c3ba60d2b332d6e810d3ea8f5e568c7fe38",
         "switch": "ludus_splunk_server_ta_sysmon_enabled",
     },
+    {
+        "name": "Splunk MCP Server",
+        "file": "splunk-mcp-server_220.tgz",
+        "app": "Splunk_MCP_Server",
+        "version": "2.2.0",
+        "sha256": "520970d7454a84df86dcc90ede1a7eef6fe815001aa561efb8aa63d9d1027888",
+        "switch": "ludus_splunk_server_mcp_enabled",
+    },
 ]
 EXPECTED_SOURCE = "smb://192.0.2.3/readonlyshare/SplunkApps/"
 
@@ -221,6 +229,7 @@ class AddonsStaticContract(unittest.TestCase):
             "ludus_splunk_server_cim_enabled",
             "ludus_splunk_server_ta_windows_enabled",
             "ludus_splunk_server_ta_sysmon_enabled",
+            "ludus_splunk_server_mcp_enabled",
             "ludus_splunk_server_addons_dir",
             "ludus_splunk_server_addons_missing",
             "debian@192.0.2.3:/srv/samba/readonlyshare/SplunkApps/",
