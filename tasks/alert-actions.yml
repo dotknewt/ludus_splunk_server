@@ -1,0 +1,21 @@
+---
+- name: Require email alert action domains to be a string
+  ansible.builtin.assert:
+    that:
+      - ludus_splunk_server_email_allowed_domains is string
+    fail_msg: >-
+      ludus_splunk_server_email_allowed_domains must be a string, got
+      {{ ludus_splunk_server_email_allowed_domains | type_debug }}.
+
+- name: Configure allowed domains for email alert actions
+  community.general.ini_file:
+    path: "{{ ludus_splunk_server_home }}/etc/system/local/alert_actions.conf"
+    section: email
+    option: allowedDomainList
+    value: "{{ ludus_splunk_server_email_allowed_domains }}"
+    state: present
+    owner: "{{ ludus_splunk_server_user }}"
+    group: "{{ ludus_splunk_server_group }}"
+    mode: '0600'
+  when: ludus_splunk_server_email_allowed_domains | length > 0
+  notify: Restart Splunk

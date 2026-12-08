@@ -83,6 +83,11 @@ argument_specs:
         required: false
         default: true
         description: Disable first-login Splunk Web UI tours.
+      ludus_splunk_server_email_allowed_domains:
+        type: str
+        required: false
+        default: "allow_all"
+        description: "Value for allowedDomainList in alert_actions.conf [email]: allow_all, deny_all, or a comma-separated domain list. Empty leaves the setting unmanaged."
       ludus_splunk_server_hec_enabled:
         type: bool
         required: false

@@ -40,6 +40,7 @@ role_vars:
   ludus_splunk_server_license_file: ''
   ludus_splunk_server_enable_boot_start: true
   ludus_splunk_server_disable_popups: true
+  ludus_splunk_server_email_allowed_domains: allow_all
   ludus_splunk_server_hec_enabled: false
   ludus_splunk_server_hec_validate: false
   ludus_splunk_server_hec_app: ludus_hec
@@ -83,6 +84,7 @@ role_vars:
 | `ludus_splunk_server_license_file` | str | `""` | no | Optional Splunk license file path. |
 | `ludus_splunk_server_enable_boot_start` | bool | `true` | no | Enable Splunk systemd boot start. |
 | `ludus_splunk_server_disable_popups` | bool | `true` | no | Disable first-login Splunk Web UI tours. |
+| `ludus_splunk_server_email_allowed_domains` | str | `allow_all` | no | Value for allowedDomainList in alert_actions.conf [email]: allow_all, deny_all, or a comma-separated domain list. Empty leaves the setting unmanaged. |
 | `ludus_splunk_server_hec_enabled` | bool | `false` | no | Manage the role-owned HTTP Event Collector app. |
 | `ludus_splunk_server_hec_validate` | bool | `false` | no | Send one authenticated HEC acceptance event after convergence when enabled. |
 | `ludus_splunk_server_hec_app` | str | `ludus_hec` | no | Stable role-owned HEC app identity. |
@@ -108,6 +110,12 @@ role_vars:
 <!-- END ROLE STANDARD -->
 
 ## Additional information
+
+### Email alert domains
+
+`ludus_splunk_server_email_allowed_domains` restricts the domains that Splunk
+email alert actions may send to. The default `allow_all` preserves Splunk's
+behavior of allowing any domain, while an empty value leaves the setting alone.
 
 ### Service account
 

@@ -164,6 +164,9 @@
   when: ludus_splunk_server_disable_popups
   notify: Restart Splunk
 
+- name: Configure email alert actions
+  ansible.builtin.import_tasks: alert-actions.yml
+
 - name: Ensure Splunk service is running
   ansible.builtin.systemd:
     name: Splunkd

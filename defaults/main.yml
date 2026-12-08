@@ -21,6 +21,8 @@ ludus_splunk_server_mgmt_port: 8089
 ludus_splunk_server_license_file: ""
 ludus_splunk_server_enable_boot_start: true
 ludus_splunk_server_disable_popups: true
+# Email alert action domains; empty leaves the setting unmanaged.
+ludus_splunk_server_email_allowed_domains: "allow_all"
 
 # Optional role-owned HTTP Event Collector app. False switches stop management;
 # they are not removal or credential-rotation requests.
