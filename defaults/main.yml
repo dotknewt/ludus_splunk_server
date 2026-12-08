@@ -11,6 +11,9 @@ ludus_splunk_server_receiver_port: 9997
 ludus_splunk_server_download_token: ""
 ludus_splunk_server_install_dir: "/opt"
 ludus_splunk_server_home: "/opt/splunk"
+# Unprivileged service account that owns the installation and runs Splunk.
+ludus_splunk_server_user: "splunk"
+ludus_splunk_server_group: "splunk"
 ludus_splunk_server_admin_user: "admin"
 ludus_splunk_server_admin_password: "Changeme1!"
 ludus_splunk_server_web_port: 8000

@@ -1,0 +1,258 @@
+---
+# Splunk runs as an unprivileged service account. Splunk 10 backs KV store with
+# a bundled Postgres that refuses to run as root, and any Splunk CLI call made
+# as root leaves root-owned files that break the next start. Every task that
+# invokes the Splunk CLI therefore becomes this account; the only exceptions
+# are the boot-start commands below, which must write the systemd unit as root
+# and are followed by an ownership repair.
+
+- name: Read the Splunk systemd unit identity
+  ansible.builtin.command:
+    argv: [systemctl, show, Splunkd, -p, LoadState, -p, User, -p, Group]
+  register: ludus_splunk_server_unit_identity
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Read the Splunk launch user
+  ansible.builtin.command:
+    argv:
+      - grep
+      - -E
+      - "^[[:space:]]*SPLUNK_OS_USER[[:space:]]*="
+      - "{{ ludus_splunk_server_home }}/etc/splunk-launch.conf"
+  register: ludus_splunk_server_launch_user
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Find Splunk files not owned by the service account
+  ansible.builtin.command:
+    argv:
+      - find
+      - "{{ ludus_splunk_server_home }}"
+      - "("
+      - "!"
+      - -user
+      - "{{ ludus_splunk_server_user }}"
+      - -o
+      - "!"
+      - -group
+      - "{{ ludus_splunk_server_group }}"
+      - ")"
+      - -print
+      - -quit
+  register: ludus_splunk_server_foreign_files
+  changed_when: false
+  check_mode: false
+
+- name: Decide whether the service account needs converging
+  ansible.builtin.set_fact:
+    ludus_splunk_server_unit_present: >-
+      {{ 'LoadState=loaded' in ludus_splunk_server_unit_identity.stdout_lines }}
+    ludus_splunk_server_needs_ownership: >-
+      {{ ludus_splunk_server_foreign_files.stdout | trim | length > 0 }}
+    ludus_splunk_server_needs_boot_start: >-
+      {{ ludus_splunk_server_enable_boot_start and not (
+           ('User=' ~ ludus_splunk_server_user) in ludus_splunk_server_unit_identity.stdout_lines and
+           ('Group=' ~ ludus_splunk_server_group) in ludus_splunk_server_unit_identity.stdout_lines) }}
+    ludus_splunk_server_needs_launch_user: >-
+      {{ (ludus_splunk_server_launch_user.stdout_lines | map('regex_replace', '\s', '') | list)
+         != ['SPLUNK_OS_USER=' ~ ludus_splunk_server_user] }}
+
+- name: Decide whether an existing installation needs migrating
+  ansible.builtin.set_fact:
+    ludus_splunk_server_needs_migration: >-
+      {{ ludus_splunk_server_binary.stat.exists and (
+           ludus_splunk_server_needs_ownership or
+           ludus_splunk_server_needs_boot_start or
+           ludus_splunk_server_needs_launch_user) }}
+
+- name: Stop systemd-managed Splunk before changing its service account
+  ansible.builtin.systemd:
+    name: Splunkd
+    state: stopped
+  when:
+    - ludus_splunk_server_needs_migration
+    - ludus_splunk_server_unit_present
+
+- name: Check for Splunk still running outside systemd
+  ansible.builtin.command:
+    argv: [pgrep, -x, splunkd]
+  register: ludus_splunk_server_stray_splunkd
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: ludus_splunk_server_needs_migration
+
+# This stops a manually started instance under whichever account ran it. It is
+# a stop, not a start, and the ownership repair below follows it.
+- name: Stop Splunk running outside systemd before changing its service account
+  ansible.builtin.command:
+    argv: ["{{ ludus_splunk_server_home }}/bin/splunk", stop]
+  register: ludus_splunk_server_manual_stop
+  changed_when: ludus_splunk_server_manual_stop.rc == 0
+  when:
+    - ludus_splunk_server_needs_migration
+    - ludus_splunk_server_stray_splunkd.rc == 0
+
+- name: Give the Splunk installation to the service account
+  ansible.builtin.command:
+    argv:
+      - chown
+      - -R
+      - "{{ ludus_splunk_server_user }}:{{ ludus_splunk_server_group }}"
+      - "{{ ludus_splunk_server_home }}"
+  changed_when: true
+  when: ludus_splunk_server_needs_ownership
+
+# A root-invoked Splunk CLI honours SPLUNK_OS_USER, so point an existing
+# installation at the service account before the boot-start commands run.
+- name: Point an existing installation at the service account
+  ansible.builtin.lineinfile:
+    path: "{{ ludus_splunk_server_home }}/etc/splunk-launch.conf"
+    regexp: '^\s*SPLUNK_OS_USER\s*='
+    line: "SPLUNK_OS_USER={{ ludus_splunk_server_user }}"
+    owner: "{{ ludus_splunk_server_user }}"
+    group: "{{ ludus_splunk_server_group }}"
+  when: ludus_splunk_server_needs_migration
+
+- name: Create user-seed.conf for admin credentials
+  ansible.builtin.template:
+    src: user-seed.conf.j2
+    dest: "{{ ludus_splunk_server_home }}/etc/system/local/user-seed.conf"
+    owner: "{{ ludus_splunk_server_user }}"
+    group: "{{ ludus_splunk_server_group }}"
+    mode: '0600'
+  diff: false
+  no_log: true
+  when: not ludus_splunk_server_binary.stat.exists
+
+- name: Accept license and start Splunk for first time
+  ansible.builtin.command:
+    cmd: "{{ ludus_splunk_server_home }}/bin/splunk start --accept-license --answer-yes --no-prompt"
+  become: true
+  become_user: "{{ ludus_splunk_server_user }}"
+  when: not ludus_splunk_server_binary.stat.exists
+  register: ludus_splunk_server_first_start
+  changed_when: ludus_splunk_server_first_start.rc == 0
+
+- name: Stop Splunk before enabling boot-start
+  ansible.builtin.command:
+    cmd: "{{ ludus_splunk_server_home }}/bin/splunk stop"
+  become: true
+  become_user: "{{ ludus_splunk_server_user }}"
+  when:
+    - not ludus_splunk_server_binary.stat.exists
+    - ludus_splunk_server_enable_boot_start
+  register: ludus_splunk_server_stop_for_boot
+  changed_when: ludus_splunk_server_stop_for_boot.rc == 0
+  failed_when: false
+
+- name: Remove boot-start installed for another account
+  ansible.builtin.command:
+    argv: ["{{ ludus_splunk_server_home }}/bin/splunk", disable, boot-start]
+  register: ludus_splunk_server_boot_start_disable
+  changed_when: ludus_splunk_server_boot_start_disable.rc == 0
+  failed_when: false
+  when:
+    - ludus_splunk_server_needs_boot_start
+    - ludus_splunk_server_unit_present
+
+- name: Remove a leftover Splunk systemd unit for another account
+  ansible.builtin.file:
+    path: /etc/systemd/system/Splunkd.service
+    state: absent
+  when:
+    - ludus_splunk_server_needs_boot_start
+    - ludus_splunk_server_unit_present
+
+- name: Enable Splunk to start at boot with systemd as the service account
+  ansible.builtin.command:
+    argv:
+      - "{{ ludus_splunk_server_home }}/bin/splunk"
+      - enable
+      - boot-start
+      - -systemd-managed
+      - "1"
+      - -user
+      - "{{ ludus_splunk_server_user }}"
+      - -group
+      - "{{ ludus_splunk_server_group }}"
+      - --accept-license
+      - --answer-yes
+      - --no-prompt
+  when: ludus_splunk_server_needs_boot_start
+  register: ludus_splunk_server_boot_start
+  changed_when: ludus_splunk_server_boot_start.rc == 0
+
+- name: Return files touched by boot-start to the service account
+  ansible.builtin.command:
+    argv:
+      - chown
+      - -R
+      - "{{ ludus_splunk_server_user }}:{{ ludus_splunk_server_group }}"
+      - "{{ ludus_splunk_server_home }}"
+  changed_when: true
+  when: >-
+    ludus_splunk_server_needs_boot_start or
+    (ludus_splunk_server_needs_migration and ludus_splunk_server_stray_splunkd.rc == 0)
+
+- name: Record the service account as the Splunk launch user
+  ansible.builtin.lineinfile:
+    path: "{{ ludus_splunk_server_home }}/etc/splunk-launch.conf"
+    regexp: '^\s*SPLUNK_OS_USER\s*='
+    line: "SPLUNK_OS_USER={{ ludus_splunk_server_user }}"
+    owner: "{{ ludus_splunk_server_user }}"
+    group: "{{ ludus_splunk_server_group }}"
+
+- name: Reload systemd daemon
+  ansible.builtin.systemd:
+    daemon_reload: true
+  when: ludus_splunk_server_needs_boot_start
+
+- name: Read the reinstalled Splunk systemd unit identity
+  ansible.builtin.command:
+    argv: [systemctl, show, Splunkd, -p, User, -p, Group, -p, DropInPaths]
+  register: ludus_splunk_server_unit_identity_after
+  changed_when: false
+  check_mode: false
+  when: ludus_splunk_server_needs_boot_start
+
+- name: Require the Splunk systemd unit to run as the service account
+  ansible.builtin.assert:
+    that:
+      - ('User=' ~ ludus_splunk_server_user) in ludus_splunk_server_unit_identity_after.stdout_lines
+      - ('Group=' ~ ludus_splunk_server_group) in ludus_splunk_server_unit_identity_after.stdout_lines
+    fail_msg: >-
+      Splunkd.service does not run as {{ ludus_splunk_server_user }}:{{ ludus_splunk_server_group }}
+      after boot-start was reinstalled; got
+      {{ ludus_splunk_server_unit_identity_after.stdout_lines | join(', ') }}.
+      Remove any drop-in that overrides User= or Group= and rerun. Splunk was not started.
+  when:
+    - ludus_splunk_server_needs_boot_start
+    - not ansible_check_mode
+
+- name: Enable and start Splunk systemd service
+  ansible.builtin.systemd:
+    name: Splunkd
+    enabled: true
+    state: started
+  when: ludus_splunk_server_enable_boot_start
+
+- name: Start migrated Splunk that is not managed by systemd
+  ansible.builtin.command:
+    cmd: "{{ ludus_splunk_server_home }}/bin/splunk start --accept-license --answer-yes --no-prompt"
+  become: true
+  become_user: "{{ ludus_splunk_server_user }}"
+  register: ludus_splunk_server_manual_start
+  changed_when: ludus_splunk_server_manual_start.rc == 0
+  when:
+    - ludus_splunk_server_needs_migration
+    - not ludus_splunk_server_enable_boot_start
+
+- name: Wait for the Splunk management port
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ ludus_splunk_server_mgmt_port | int }}"
+    timeout: 300

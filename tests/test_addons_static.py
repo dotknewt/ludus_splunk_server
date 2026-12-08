@@ -197,11 +197,11 @@ class AddonsStaticContract(unittest.TestCase):
         apt_when = str(tasks[apt_index]["when"])
         self.assertIn("ludus_splunk_server_needed_addons | length > 0", apt_when)
 
-    def test_unarchive_sets_root_ownership_and_readme_declares_collection(self):
+    def test_unarchive_sets_service_account_ownership_and_readme_declares_collection(self):
         tasks = _yaml(ROLE / "tasks/addons.yml")
         unpack = next(task for task in tasks if "ansible.builtin.unarchive" in task)
-        self.assertEqual(unpack["ansible.builtin.unarchive"]["owner"], "root")
-        self.assertEqual(unpack["ansible.builtin.unarchive"]["group"], "root")
+        self.assertEqual(unpack["ansible.builtin.unarchive"]["owner"], "{{ ludus_splunk_server_user }}")
+        self.assertEqual(unpack["ansible.builtin.unarchive"]["group"], "{{ ludus_splunk_server_group }}")
 
         readme = (ROLE / "README.md").read_text(encoding="ascii")
         self.assertIn("community.general.ini_file", readme)

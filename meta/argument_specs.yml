@@ -38,6 +38,16 @@ argument_specs:
         required: false
         default: "/opt/splunk"
         description: Existing Splunk Enterprise installation and configuration home.
+      ludus_splunk_server_user:
+        type: str
+        required: false
+        default: "splunk"
+        description: Unprivileged system account that owns the installation and runs Splunk; root is rejected.
+      ludus_splunk_server_group:
+        type: str
+        required: false
+        default: "splunk"
+        description: Primary group of the Splunk service account; root is rejected.
       ludus_splunk_server_admin_user:
         type: str
         required: false

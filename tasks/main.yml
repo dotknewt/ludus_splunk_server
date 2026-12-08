@@ -6,11 +6,29 @@
       - ludus_splunk_server_accept_license
     fail_msg: Set ludus_splunk_server_accept_license to true to install or configure Splunk Enterprise.
 
+- name: Require an unprivileged Splunk service account
+  ansible.builtin.assert:
+    that:
+      - ludus_splunk_server_user is string
+      - ludus_splunk_server_group is string
+      - ludus_splunk_server_user | length > 0
+      - ludus_splunk_server_group | length > 0
+      - ludus_splunk_server_user != 'root'
+      - ludus_splunk_server_group != 'root'
+      - ludus_splunk_server_user != (ansible_user | default(''))
+    fail_msg: >-
+      ludus_splunk_server_user and ludus_splunk_server_group must name an
+      unprivileged account other than the connecting user; Splunk must not
+      run as root.
+
 - name: Check if Splunk is already installed
   ansible.builtin.stat:
     path: "{{ ludus_splunk_server_home }}/bin/splunk"
   # Keep the approved ludus_splunk_server_* namespace rather than directory-derived prefix.
   register: ludus_splunk_server_binary
+
+- name: Create the unprivileged Splunk service account
+  ansible.builtin.import_tasks: service-account.yml
 
 - name: Set Splunk package filename (tgz)
   ansible.builtin.set_fact:
@@ -43,61 +61,12 @@
     remote_src: true
   when: not ludus_splunk_server_binary.stat.exists
 
-- name: Create user-seed.conf for admin credentials
-  ansible.builtin.template:
-    src: user-seed.conf.j2
-    dest: "{{ ludus_splunk_server_home }}/etc/system/local/user-seed.conf"
-    mode: '0600'
-  diff: false
-  no_log: true
-  when: not ludus_splunk_server_binary.stat.exists
-
-- name: Accept license and start Splunk for first time
-  ansible.builtin.command:
-    cmd: "{{ ludus_splunk_server_home }}/bin/splunk start --accept-license --answer-yes --no-prompt --run-as-root"
-  when: not ludus_splunk_server_binary.stat.exists
-  # Keep the approved ludus_splunk_server_* namespace rather than directory-derived prefix.
-  register: ludus_splunk_server_first_start
-  changed_when: ludus_splunk_server_first_start.rc == 0
-
-- name: Stop Splunk before enabling boot-start
-  ansible.builtin.command:
-    cmd: "{{ ludus_splunk_server_home }}/bin/splunk stop --run-as-root"
-  when:
-    - not ludus_splunk_server_binary.stat.exists
-    - ludus_splunk_server_enable_boot_start
-  # Keep the approved ludus_splunk_server_* namespace rather than directory-derived prefix.
-  register: ludus_splunk_server_stop_for_boot
-  changed_when: ludus_splunk_server_stop_for_boot.rc == 0
-  failed_when: false
-
-- name: Enable Splunk to start at boot with systemd
-  ansible.builtin.command:
-    cmd: "{{ ludus_splunk_server_home }}/bin/splunk enable boot-start -systemd-managed 1 -user root --accept-license --answer-yes"
-  when:
-    - not ludus_splunk_server_binary.stat.exists
-    - ludus_splunk_server_enable_boot_start
-  # Keep the approved ludus_splunk_server_* namespace rather than directory-derived prefix.
-  register: ludus_splunk_server_boot_start
-  changed_when: ludus_splunk_server_boot_start.rc == 0
-
-- name: Reload systemd daemon
-  ansible.builtin.systemd:
-    daemon_reload: true
-  when:
-    - not ludus_splunk_server_binary.stat.exists
-    - ludus_splunk_server_enable_boot_start
-
-- name: Enable and start Splunk systemd service
-  ansible.builtin.systemd:
-    name: Splunkd
-    enabled: true
-    state: started
-  when:
-    - not ludus_splunk_server_binary.stat.exists
-    - ludus_splunk_server_enable_boot_start
+- name: Run Splunk as the unprivileged service account
+  ansible.builtin.import_tasks: service-migrate.yml
 
 - name: Check if receiving port is already configured
+  become: true
+  become_user: "{{ ludus_splunk_server_user }}"
   ansible.builtin.command:
     argv:
       - "{{ ludus_splunk_server_home }}/bin/splunk"
@@ -110,6 +79,8 @@
   no_log: true
 
 - name: Enable receiving port for forwarders
+  become: true
+  become_user: "{{ ludus_splunk_server_user }}"
   ansible.builtin.command:
     cmd: >-
       {{ ludus_splunk_server_home }}/bin/splunk enable listen
@@ -125,6 +96,8 @@
   notify: Restart Splunk
 
 - name: Create indexes for Windows logs
+  become: true
+  become_user: "{{ ludus_splunk_server_user }}"
   ansible.builtin.command:
     cmd: "{{ ludus_splunk_server_home }}/bin/splunk add index wineventlog -auth {{ ludus_splunk_server_admin_user }}:{{ ludus_splunk_server_admin_password }}"
   # Keep the approved ludus_splunk_server_* namespace rather than directory-derived prefix.
@@ -135,6 +108,8 @@
   when: not (ludus_splunk_server_hec_enabled and 'wineventlog' in ludus_splunk_server_hec_indexes)
 
 - name: Check whether the sysmon index exists
+  become: true
+  become_user: "{{ ludus_splunk_server_user }}"
   ansible.builtin.command:
     cmd: "{{ ludus_splunk_server_home }}/bin/splunk list index -auth {{ ludus_splunk_server_admin_user }}:{{ ludus_splunk_server_admin_password }}"
   # Keep the approved ludus_splunk_server_* namespace rather than directory-derived prefix.
@@ -143,6 +118,8 @@
   no_log: true
 
 - name: Create the sysmon index
+  become: true
+  become_user: "{{ ludus_splunk_server_user }}"
   ansible.builtin.command:
     cmd: "{{ ludus_splunk_server_home }}/bin/splunk add index sysmon -auth {{ ludus_splunk_server_admin_user }}:{{ ludus_splunk_server_admin_password }}"
   when:
@@ -164,6 +141,8 @@
   when: ludus_splunk_server_license_file | length > 0
 
 - name: Install license file
+  become: true
+  become_user: "{{ ludus_splunk_server_user }}"
   ansible.builtin.command:
     cmd: >-
       {{ ludus_splunk_server_home }}/bin/splunk add licenses /tmp/splunk.lic -auth
@@ -179,6 +158,8 @@
   ansible.builtin.template:
     src: ui-tour.conf.j2
     dest: "{{ ludus_splunk_server_home }}/etc/system/local/ui-tour.conf"
+    owner: "{{ ludus_splunk_server_user }}"
+    group: "{{ ludus_splunk_server_group }}"
     mode: '0644'
   when: ludus_splunk_server_disable_popups
   notify: Restart Splunk

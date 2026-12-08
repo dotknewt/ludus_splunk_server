@@ -9,8 +9,10 @@
   when: ludus_splunk_server_enable_boot_start
 
 - name: Restart manually managed Splunk for queued configuration changes
+  become: true
+  become_user: "{{ ludus_splunk_server_user }}"
   ansible.builtin.command:
-    cmd: "{{ ludus_splunk_server_home }}/bin/splunk restart --run-as-root"
+    cmd: "{{ ludus_splunk_server_home }}/bin/splunk restart"
   listen:
     - Restart Splunk
     - ludus_splunk_server_hec_restart

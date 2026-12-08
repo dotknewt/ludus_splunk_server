@@ -31,6 +31,8 @@ role_vars:
   ludus_splunk_server_download_token: ''
   ludus_splunk_server_install_dir: /opt
   ludus_splunk_server_home: /opt/splunk
+  ludus_splunk_server_user: splunk
+  ludus_splunk_server_group: splunk
   ludus_splunk_server_admin_user: admin
   ludus_splunk_server_admin_password: Changeme1!
   ludus_splunk_server_web_port: 8000
@@ -72,6 +74,8 @@ role_vars:
 | `ludus_splunk_server_download_token` | str | `""` | no | Optional token for downloading Splunk Enterprise. |
 | `ludus_splunk_server_install_dir` | str | `/opt` | no | Splunk Enterprise installation parent directory. |
 | `ludus_splunk_server_home` | str | `/opt/splunk` | no | Existing Splunk Enterprise installation and configuration home. |
+| `ludus_splunk_server_user` | str | `splunk` | no | Unprivileged system account that owns the installation and runs Splunk; root is rejected. |
+| `ludus_splunk_server_group` | str | `splunk` | no | Primary group of the Splunk service account; root is rejected. |
 | `ludus_splunk_server_admin_user` | str | `admin` | no | Splunk Enterprise administrator username. |
 | `ludus_splunk_server_admin_password` | str | `Changeme1!` | no | Splunk Enterprise administrator password. |
 | `ludus_splunk_server_web_port` | int | `8000` | no | Splunk Enterprise Web UI port. |
@@ -104,6 +108,64 @@ role_vars:
 <!-- END ROLE STANDARD -->
 
 ## Additional information
+
+### Service account
+
+Splunk runs as a dedicated unprivileged system account, `splunk:splunk` by
+default (`ludus_splunk_server_user`, `ludus_splunk_server_group`). The account
+has no password, no login shell, no sudo rights, and `/opt/splunk` as its
+home. It owns everything under `ludus_splunk_server_home`, and `Splunkd.service`
+runs with `User=` and `Group=` set to it. Splunk 10 backs KV store with a
+bundled Postgres that refuses to run as root, so the role rejects `root` as the
+service account and never starts Splunk as root. Every Splunk CLI call in the
+role runs as the service account, with three exceptions that must run as root
+and are followed by an ownership repair: `enable boot-start` and
+`disable boot-start`, which write the systemd unit, and `splunk stop` for an
+instance found running outside systemd during a migration.
+
+The role installs boot-start with Splunk's own command:
+
+```text
+splunk enable boot-start -systemd-managed 1 -user splunk -group splunk
+```
+
+Running the role on a host where Splunk was installed as root or as another
+account migrates it: the role stops Splunk, gives the installation to the
+service account, reinstalls boot-start for that account, sets `SPLUNK_OS_USER`
+in `splunk-launch.conf`, and starts Splunk again. Indexes, apps, and KV store
+data are kept. Expect a short ingestion gap during the restart. A second run
+reports no service-account changes.
+
+The Ludus admin account (`localuser` on the stock templates) manages Splunk
+only through sudo. It must not own Splunk files or run Splunk processes.
+
+| Task | Command |
+| --- | --- |
+| Service control | `sudo systemctl start\|stop\|restart\|status Splunkd` |
+| Splunk CLI | `sudo -u splunk /opt/splunk/bin/splunk <command>` |
+| Edit a file | `sudo -u splunk -e /opt/splunk/etc/system/local/<file>.conf` |
+| Add a file | `sudo -u splunk tee /opt/splunk/etc/...` or `sudo install -o splunk -g splunk ...` |
+
+Do not run `sudo /opt/splunk/bin/splunk ...` or `sudo vi` on files under
+`/opt/splunk`: both leave root-owned files that stop Splunk or KV store from
+starting. To check for such files, run
+`sudo find /opt/splunk ! -user splunk`; it must print nothing. To repair them,
+stop Splunk, run `sudo chown -R splunk:splunk /opt/splunk`, and start it.
+
+So that the CLI form works without a password prompt, the role writes
+`/etc/sudoers.d/ludus-splunk-service`, which lets the connecting Ansible user
+run commands as the service account. The role also uses this rule for its own
+CLI calls. It grants nothing to the service account, and nothing the admin
+account could not already do through root. The role installs the `acl` package
+when `setfacl` is missing, because Ansible needs it to become an unprivileged
+user.
+
+All inputs shipped by this role read from `ludus_splunk_server_home` or from
+the network (9997, 8088). If you add a file or script input that reads outside
+that tree, grant the service account the narrowest access that works, for
+example membership of the `adm` group for `/var/log`, rather than extra
+privileges. The listening ports (8000, 8088, 8089, 9997) are above 1024, so
+the account needs no capabilities.
 
 ### Breaking rename in 2.0.0
 

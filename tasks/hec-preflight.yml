@@ -546,6 +546,8 @@
   when: ludus_splunk_server_hec_enabled
 
 - name: Read current effective HEC input provenance
+  become: true
+  become_user: "{{ ludus_splunk_server_user }}"
   ansible.builtin.command:
     argv:
       - "{{ ludus_splunk_server_home }}/bin/splunk"
@@ -568,6 +570,8 @@
   when: ludus_splunk_server_hec_enabled
 
 - name: Read current effective index provenance
+  become: true
+  become_user: "{{ ludus_splunk_server_user }}"
   ansible.builtin.command:
     argv:
       - "{{ ludus_splunk_server_home }}/bin/splunk"
@@ -590,6 +594,8 @@
   when: ludus_splunk_server_hec_enabled
 
 - name: Read current effective Splunk management listener provenance
+  become: true
+  become_user: "{{ ludus_splunk_server_user }}"
   ansible.builtin.command:
     argv:
       - "{{ ludus_splunk_server_home }}/bin/splunk"
@@ -613,6 +619,8 @@
   when: ludus_splunk_server_hec_enabled
 
 - name: Read current effective Splunk web listener provenance
+  become: true
+  become_user: "{{ ludus_splunk_server_user }}"
   ansible.builtin.command:
     argv:
       - "{{ ludus_splunk_server_home }}/bin/splunk"
@@ -738,6 +746,8 @@
   when: ludus_splunk_server_hec_enabled
 
 - name: Reject Splunk cluster peer configuration
+  become: true
+  become_user: "{{ ludus_splunk_server_user }}"
   ansible.builtin.command:
     argv:
       - "{{ ludus_splunk_server_home }}/bin/splunk"
@@ -761,6 +771,8 @@
   when: ludus_splunk_server_hec_enabled
 
 - name: Read effective Splunk management TLS configuration
+  become: true
+  become_user: "{{ ludus_splunk_server_user }}"
   ansible.builtin.command:
     argv:
       - "{{ ludus_splunk_server_home }}/bin/splunk"

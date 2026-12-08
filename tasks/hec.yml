@@ -83,6 +83,8 @@
     owner: "{{ ludus_splunk_server_hec_service_user }}"
     group: "{{ ludus_splunk_server_hec_service_group }}"
     mode: '0700'
+  # Scratch files compared against the active configuration; not a host change.
+  changed_when: false
   when:
     - ludus_splunk_server_hec_enabled
     - not ansible_check_mode
@@ -95,6 +97,8 @@
     group: "{{ ludus_splunk_server_hec_service_group }}"
     mode: '0600'
   diff: false
+  # Scratch files compared against the active configuration; not a host change.
+  changed_when: false
   when:
     - ludus_splunk_server_hec_enabled
     - not ansible_check_mode
@@ -107,6 +111,8 @@
     group: "{{ ludus_splunk_server_hec_service_group }}"
     mode: '0600'
   diff: false
+  # Scratch files compared against the active configuration; not a host change.
+  changed_when: false
   when:
     - ludus_splunk_server_hec_enabled
     - not ansible_check_mode
@@ -206,6 +212,8 @@
     - ludus_splunk_server_hec_indexes_need_write
 
 - name: Read post-write effective HEC input configuration
+  become: true
+  become_user: "{{ ludus_splunk_server_user }}"
   ansible.builtin.command:
     argv:
       - "{{ ludus_splunk_server_home }}/bin/splunk"
@@ -232,6 +240,8 @@
     - not ansible_check_mode
 
 - name: Read post-write effective HEC index configuration
+  become: true
+  become_user: "{{ ludus_splunk_server_user }}"
   ansible.builtin.command:
     argv:
       - "{{ ludus_splunk_server_home }}/bin/splunk"
@@ -332,11 +342,12 @@
     - not ansible_check_mode
 
 - name: Check Splunk process readiness after HEC convergence
+  become: true
+  become_user: "{{ ludus_splunk_server_user }}"
   ansible.builtin.command:
     argv:
       - "{{ ludus_splunk_server_home }}/bin/splunk"
       - status
-      - --run-as-root
   register: ludus_splunk_server_hec_status
   until: ludus_splunk_server_hec_status.rc == 0
   retries: 30
@@ -361,6 +372,8 @@
   ansible.builtin.file:
     path: "{{ ludus_splunk_server_hec_state_path }}/candidates"
     state: absent
+  # Scratch files compared against the active configuration; not a host change.
+  changed_when: false
   when:
     - ludus_splunk_server_hec_enabled
     - not ansible_check_mode
