@@ -239,12 +239,12 @@ class AddonsStaticContract(unittest.TestCase):
                 or "__pycache__" in path.parts
             ):
                 continue
-            contents = path.read_text(encoding="utf-8")
+            contents = path.read_text(encoding="ascii")
             self.assertNotIn(removed_app, contents, str(path))
             self.assertNotIn(removed_switch, contents, str(path))
 
     def test_readme_documents_addon_inputs_and_publishing(self):
-        readme = (ROLE / "README.md").read_text(encoding="utf-8")
+        readme = (ROLE / "README.md").read_text(encoding="ascii")
         for needle in (
             "ludus_splunk_server_cim_enabled",
             "ludus_splunk_server_ta_windows_enabled",
