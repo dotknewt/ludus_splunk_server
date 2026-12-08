@@ -239,7 +239,7 @@ class AddonsStaticContract(unittest.TestCase):
                 or "__pycache__" in path.parts
             ):
                 continue
-            contents = path.read_text(encoding="ascii")
+            contents = path.read_text(encoding="utf-8")
             self.assertNotIn(removed_app, contents, str(path))
             self.assertNotIn(removed_switch, contents, str(path))
 
