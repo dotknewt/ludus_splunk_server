@@ -19,6 +19,26 @@ def _tasks(path):
     return _yaml(path)
 
 
+def _iter_tasks(tasks):
+    for task in tasks or []:
+        if not isinstance(task, dict):
+            continue
+        yield task
+        for section in ("block", "rescue", "always"):
+            nested = task.get(section, [])
+            if isinstance(nested, list):
+                yield from _iter_tasks(nested)
+
+
+def _assert_no_mcp_delete(tasks, source="<in-memory>"):
+    for task in _iter_tasks(tasks):
+        uri = task.get("ansible.builtin.uri", {})
+        if not isinstance(uri, dict):
+            continue
+        if uri.get("method") == "DELETE" and "mcp_token" in uri.get("url", ""):
+            raise AssertionError(source)
+
+
 class McpStaticContract(unittest.TestCase):
     def test_default_and_spec_agree(self):
         defaults = _yaml(ROLE / "defaults/main.yml")
@@ -126,15 +146,35 @@ class McpStaticContract(unittest.TestCase):
                         path,
                     )
 
-        for path in (ROLE / "tasks").glob("**/*.yml"):
-            for task in _tasks(path):
-                uri = task.get("ansible.builtin.uri", {})
-                if not isinstance(uri, dict):
-                    continue
-                self.assertFalse(
-                    uri.get("method") == "DELETE" and "mcp_token" in uri.get("url", ""),
-                    path,
-                )
+        for directory in ("tasks", "handlers"):
+            for path in (ROLE / directory).glob("**/*.yml"):
+                _assert_no_mcp_delete(_tasks(path), path)
+
+    def test_no_delete_guard_rejects_nested_and_handler_probes(self):
+        nested_probe = [
+            {
+                "block": [
+                    {
+                        "ansible.builtin.uri": {
+                            "method": "DELETE",
+                            "url": "https://127.0.0.1/services/mcp_token/token",
+                        }
+                    }
+                ]
+            }
+        ]
+        handler_probe = [
+            {
+                "ansible.builtin.uri": {
+                    "method": "DELETE",
+                    "url": "https://127.0.0.1/services/mcp_token/token",
+                }
+            }
+        ]
+
+        for probe in (nested_probe, handler_probe):
+            with self.assertRaises(AssertionError):
+                _assert_no_mcp_delete(probe)
 
 
 if __name__ == "__main__":
