@@ -61,6 +61,7 @@ role_vars:
   ludus_splunk_server_default_search_indexes: ["main", "wineventlog", "sysmon"]
   ludus_splunk_server_mcp_enabled: true
   ludus_splunk_server_mcp_encryption_key_enabled: true
+  ludus_splunk_server_pstree_enabled: true
   ludus_splunk_server_ta_sysmon_enabled: true
   ludus_splunk_server_ta_windows_enabled: true
 ```
@@ -106,6 +107,7 @@ role_vars:
 | `ludus_splunk_server_default_search_indexes` | list | `["main", "wineventlog", "sysmon"]` | no | Search indexes written to role_admin when the list is nonempty. |
 | `ludus_splunk_server_mcp_enabled` | bool | `true` | no | Manage the Splunk MCP Server app. |
 | `ludus_splunk_server_mcp_encryption_key_enabled` | bool | `true` | no | Create the Splunk MCP Server encryption key once when the app is installed. An existing key is never replaced or deleted. |
+| `ludus_splunk_server_pstree_enabled` | bool | `true` | no | Manage the PSTree for Splunk app. |
 | `ludus_splunk_server_ta_sysmon_enabled` | bool | `true` | no | Manage the Splunk Add-on for Sysmon. |
 | `ludus_splunk_server_ta_windows_enabled` | bool | `true` | no | Manage the Splunk Add-on for Microsoft Windows. |
 
@@ -331,6 +333,7 @@ their SHA256 values, and unpacks enabled add-ons into
 | Splunk Add-on for Microsoft Windows | `Splunk_TA_windows` | `12.0.0` | `splunk-add-on-for-microsoft-windows_1200.spl` | `685971810d9e5dfa0db2b9737feb6aaee07957b79fdd3aef62329c7fdcb49723` | `ludus_splunk_server_ta_windows_enabled` |
 | Splunk Add-on for Sysmon | `Splunk_TA_microsoft_sysmon` | `5.0.1` | `splunk-add-on-for-sysmon_501.spl` | `e02c0a5801b714f5be4f570348727c3ba60d2b332d6e810d3ea8f5e568c7fe38` | `ludus_splunk_server_ta_sysmon_enabled` |
 | Splunk MCP Server | `Splunk_MCP_Server` | `2.2.0` | `splunk-mcp-server_220.tgz` | `520970d7454a84df86dcc90ede1a7eef6fe815001aa561efb8aa63d9d1027888` | `ludus_splunk_server_mcp_enabled` |
+| PSTree for Splunk | `splunk_pstree_app` | `2.1.0` | `pstree-for-splunk_210.tgz` | `336419e50e9a947610ed444d64ac1ef0526f8be8ed82c6fe582fd2583ada8a35` | `ludus_splunk_server_pstree_enabled` |
 
 The default source is the Ludus file share. A missing or unreachable archive
 fails when `ludus_splunk_server_addons_missing` is `fail`; `skip` prints a warning
@@ -342,18 +345,21 @@ tokens are still created in the app or through its REST API. The admin account
 needs the app's `mcp_edit_tokens_own` and `mcp_tool_admin` capabilities. This
 path is not verified on a live server. When the search index list is nonempty,
 the role sets `srchIndexesDefault` to the semicolon-separated list.
+The PSTree app directory name is taken from the upstream `app.conf` and is not
+yet confirmed against the archive on a live server.
 
 #### Publishing the archives
 
 ```text
 # once, as a Ludus admin
 ludus range deploy -t share
-# after downloading the four packages from Splunkbase
+# after downloading the five packages from Splunkbase
 ssh debian@192.0.2.3 mkdir -p /srv/samba/readonlyshare/SplunkApps
 scp splunk_CIM_app.tgz \
     splunk-add-on-for-microsoft-windows_1200.spl \
     splunk-add-on-for-sysmon_501.spl \
     splunk-mcp-server_220.tgz \
+    pstree-for-splunk_210.tgz \
     debian@192.0.2.3:/srv/samba/readonlyshare/SplunkApps/
 ```
 

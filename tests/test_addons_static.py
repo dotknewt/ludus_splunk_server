@@ -41,6 +41,14 @@ EXPECTED_CATALOG = [
         "sha256": "520970d7454a84df86dcc90ede1a7eef6fe815001aa561efb8aa63d9d1027888",
         "switch": "ludus_splunk_server_mcp_enabled",
     },
+    {
+        "name": "PSTree for Splunk",
+        "file": "pstree-for-splunk_210.tgz",
+        "app": "splunk_pstree_app",
+        "version": "2.1.0",
+        "sha256": "336419e50e9a947610ed444d64ac1ef0526f8be8ed82c6fe582fd2583ada8a35",
+        "switch": "ludus_splunk_server_pstree_enabled",
+    },
 ]
 EXPECTED_SOURCE = "smb://192.0.2.3/readonlyshare/SplunkApps/"
 
@@ -64,7 +72,9 @@ def _strings(value):
 class AddonsStaticContract(unittest.TestCase):
     def test_catalog_matches_pinned_packages(self):
         variables = _yaml(ROLE / "vars/main.yml")
-        self.assertEqual(variables["ludus_splunk_server_addons_catalog"], EXPECTED_CATALOG)
+        self.assertEqual(
+            variables["ludus_splunk_server_addons_catalog"], EXPECTED_CATALOG
+        )
         for addon in variables["ludus_splunk_server_addons_catalog"]:
             self.assertRegex(addon["sha256"], re.compile(r"^[0-9a-f]{64}$"))
 
@@ -197,11 +207,19 @@ class AddonsStaticContract(unittest.TestCase):
         apt_when = str(tasks[apt_index]["when"])
         self.assertIn("ludus_splunk_server_needed_addons | length > 0", apt_when)
 
-    def test_unarchive_sets_service_account_ownership_and_readme_declares_collection(self):
+    def test_unarchive_sets_service_account_ownership_and_readme_declares_collection(
+        self,
+    ):
         tasks = _yaml(ROLE / "tasks/addons.yml")
         unpack = next(task for task in tasks if "ansible.builtin.unarchive" in task)
-        self.assertEqual(unpack["ansible.builtin.unarchive"]["owner"], "{{ ludus_splunk_server_user }}")
-        self.assertEqual(unpack["ansible.builtin.unarchive"]["group"], "{{ ludus_splunk_server_group }}")
+        self.assertEqual(
+            unpack["ansible.builtin.unarchive"]["owner"],
+            "{{ ludus_splunk_server_user }}",
+        )
+        self.assertEqual(
+            unpack["ansible.builtin.unarchive"]["group"],
+            "{{ ludus_splunk_server_group }}",
+        )
 
         readme = (ROLE / "README.md").read_text(encoding="ascii")
         self.assertIn("community.general.ini_file", readme)
@@ -209,7 +227,9 @@ class AddonsStaticContract(unittest.TestCase):
 
     def test_removed_event_names_app_is_absent(self):
         removed_app = "ludus_" + "".join(("sysmon", "_event_names"))
-        removed_switch = "ludus_splunk_server_" + "".join(("sysmon", "_event_names_enabled"))
+        removed_switch = "ludus_splunk_server_" + "".join(
+            ("sysmon", "_event_names_enabled")
+        )
         removed_path = ROLE / "files/apps" / removed_app
         self.assertFalse(removed_path.exists())
         for path in ROLE.rglob("*"):
@@ -230,6 +250,8 @@ class AddonsStaticContract(unittest.TestCase):
             "ludus_splunk_server_ta_windows_enabled",
             "ludus_splunk_server_ta_sysmon_enabled",
             "ludus_splunk_server_mcp_enabled",
+            "ludus_splunk_server_pstree_enabled",
+            "pstree-for-splunk_210.tgz",
             "ludus_splunk_server_addons_dir",
             "ludus_splunk_server_addons_missing",
             "debian@192.0.2.3:/srv/samba/readonlyshare/SplunkApps/",

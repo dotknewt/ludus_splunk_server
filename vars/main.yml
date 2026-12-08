@@ -24,3 +24,9 @@ ludus_splunk_server_addons_catalog:
     version: "2.2.0"
     sha256: 520970d7454a84df86dcc90ede1a7eef6fe815001aa561efb8aa63d9d1027888
     switch: ludus_splunk_server_mcp_enabled
+  - name: PSTree for Splunk
+    file: pstree-for-splunk_210.tgz
+    app: splunk_pstree_app
+    version: "2.1.0"
+    sha256: 336419e50e9a947610ed444d64ac1ef0526f8be8ed82c6fe582fd2583ada8a35
+    switch: ludus_splunk_server_pstree_enabled
