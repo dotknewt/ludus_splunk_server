@@ -60,6 +60,7 @@ role_vars:
   ludus_splunk_server_cim_enabled: true
   ludus_splunk_server_default_search_indexes: ["main", "wineventlog", "sysmon"]
   ludus_splunk_server_mcp_enabled: true
+  ludus_splunk_server_mcp_encryption_key_enabled: true
   ludus_splunk_server_ta_sysmon_enabled: true
   ludus_splunk_server_ta_windows_enabled: true
 ```
@@ -104,6 +105,7 @@ role_vars:
 | `ludus_splunk_server_cim_enabled` | bool | `true` | no | Manage the Splunk Common Information Model add-on. |
 | `ludus_splunk_server_default_search_indexes` | list | `["main", "wineventlog", "sysmon"]` | no | Search indexes written to role_admin when the list is nonempty. |
 | `ludus_splunk_server_mcp_enabled` | bool | `true` | no | Manage the Splunk MCP Server app. |
+| `ludus_splunk_server_mcp_encryption_key_enabled` | bool | `true` | no | Create the Splunk MCP Server encryption key once when the app is installed. An existing key is never replaced or deleted. |
 | `ludus_splunk_server_ta_sysmon_enabled` | bool | `true` | no | Manage the Splunk Add-on for Sysmon. |
 | `ludus_splunk_server_ta_windows_enabled` | bool | `true` | no | Manage the Splunk Add-on for Microsoft Windows. |
 
@@ -334,10 +336,12 @@ The default source is the Ludus file share. A missing or unreachable archive
 fails when `ludus_splunk_server_addons_missing` is `fail`; `skip` prints a warning
 and continues with available archives. A checksum mismatch always fails.
 Setting an add-on switch to `false` stops management but does not uninstall an
-already-installed app. The role only installs the Splunk MCP Server app;
-create its encryption key and tokens in the app afterwards. When the search
-index list is nonempty, the role sets `srchIndexesDefault` to the
-semicolon-separated list.
+already-installed app. The role creates the Splunk MCP Server encryption key
+once with the app's default size and validity, never deletes or rotates it, and
+tokens are still created in the app or through its REST API. The admin account
+needs the app's `mcp_edit_tokens_own` and `mcp_tool_admin` capabilities. This
+path is not verified on a live server. When the search index list is nonempty,
+the role sets `srchIndexesDefault` to the semicolon-separated list.
 
 #### Publishing the archives
 

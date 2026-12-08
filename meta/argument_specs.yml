@@ -188,6 +188,11 @@ argument_specs:
         required: false
         default: true
         description: Manage the Splunk MCP Server app.
+      ludus_splunk_server_mcp_encryption_key_enabled:
+        type: bool
+        required: false
+        default: true
+        description: Create the Splunk MCP Server encryption key once when the app is installed. An existing key is never replaced or deleted.
       ludus_splunk_server_ta_sysmon_enabled:
         type: bool
         required: false

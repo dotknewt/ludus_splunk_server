@@ -1,0 +1,64 @@
+---
+- name: Require the MCP encryption key switch to be boolean
+  ansible.builtin.assert:
+    that:
+      - ludus_splunk_server_mcp_encryption_key_enabled is boolean
+    fail_msg: >-
+      ludus_splunk_server_mcp_encryption_key_enabled must be boolean; received
+      {{ ludus_splunk_server_mcp_encryption_key_enabled }}
+      ({{ ludus_splunk_server_mcp_encryption_key_enabled | type_debug }}).
+
+- name: Check if the Splunk MCP Server app is installed
+  ansible.builtin.stat:
+    path: "{{ ludus_splunk_server_home }}/etc/apps/Splunk_MCP_Server"
+  register: ludus_splunk_server_mcp_app
+  when:
+    - ludus_splunk_server_mcp_enabled
+    - ludus_splunk_server_mcp_encryption_key_enabled
+
+- name: Apply pending Splunk restart before MCP key request
+  ansible.builtin.meta: flush_handlers
+  when:
+    - ludus_splunk_server_mcp_enabled
+    - ludus_splunk_server_mcp_encryption_key_enabled
+    - ludus_splunk_server_mcp_app.stat.exists
+    - not ansible_check_mode
+
+- name: Wait for Splunk management port before MCP key request
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ ludus_splunk_server_mgmt_port }}"
+    state: started
+    timeout: 120
+  when:
+    - ludus_splunk_server_mcp_enabled
+    - ludus_splunk_server_mcp_encryption_key_enabled
+    - ludus_splunk_server_mcp_app.stat.exists
+    - not ansible_check_mode
+
+- name: Create the Splunk MCP Server encryption key
+  ansible.builtin.uri:
+    url: >-
+      https://127.0.0.1:{{ ludus_splunk_server_mgmt_port
+      }}/services/mcp_token/key-pair?output_mode=json
+    method: POST
+    url_username: "{{ ludus_splunk_server_admin_user }}"
+    url_password: "{{ ludus_splunk_server_admin_password }}"
+    force_basic_auth: true
+    body_format: json
+    body: {}
+    status_code:
+      - 200
+      - 201
+      - 409
+    validate_certs: false
+  register: ludus_splunk_server_mcp_encryption_key_result
+  changed_when: ludus_splunk_server_mcp_encryption_key_result.status != 409
+  until: ludus_splunk_server_mcp_encryption_key_result.status in [200, 201, 409]
+  retries: 30
+  delay: 2
+  when:
+    - ludus_splunk_server_mcp_enabled
+    - ludus_splunk_server_mcp_encryption_key_enabled
+    - ludus_splunk_server_mcp_app.stat.exists
+    - not ansible_check_mode

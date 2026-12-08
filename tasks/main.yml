@@ -183,6 +183,9 @@
 - name: Converge optional owned HEC configuration
   ansible.builtin.import_tasks: hec.yml
 
+- name: Ensure the Splunk MCP Server encryption key exists
+  ansible.builtin.import_tasks: mcp.yml
+
 - name: Display Splunk access information
   ansible.builtin.debug:
     msg: |
