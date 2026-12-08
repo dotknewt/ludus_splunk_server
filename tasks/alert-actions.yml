@@ -4,7 +4,8 @@
     that:
       - ludus_splunk_server_email_allowed_domains is string
     fail_msg: >-
-      ludus_splunk_server_email_allowed_domains must be a string, got
+      ludus_splunk_server_email_allowed_domains must be a string, got value
+      {{ ludus_splunk_server_email_allowed_domains }} with type
       {{ ludus_splunk_server_email_allowed_domains | type_debug }}.
 
 - name: Configure allowed domains for email alert actions

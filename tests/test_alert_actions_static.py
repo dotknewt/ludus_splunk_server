@@ -49,7 +49,9 @@ class AlertActionsStaticContract(unittest.TestCase):
             f"{NAME} is string",
             str(first["ansible.builtin.assert"]["that"]),
         )
-        self.assertIn("type_debug", first["ansible.builtin.assert"]["fail_msg"])
+        fail_msg = first["ansible.builtin.assert"]["fail_msg"]
+        self.assertIn("type_debug", fail_msg)
+        self.assertIn(f"{{{{ {NAME} }}}}", fail_msg)
 
     def test_setting_is_written_to_email_stanza(self):
         tasks = _yaml(ROLE / "tasks/alert-actions.yml")
