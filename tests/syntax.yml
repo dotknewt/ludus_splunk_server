@@ -8,7 +8,7 @@
       ansible.builtin.fail:
         msg: This fixture is for --syntax-check only; do not run it normally.
   roles:
-    - role: dotknewt.ludus_splunk_server
+    - role: '{{ playbook_dir | dirname }}'
   vars:
     ludus_splunk_server_version: "10.6.1.1"
     ludus_splunk_server_build: "b2ae2962645c"
