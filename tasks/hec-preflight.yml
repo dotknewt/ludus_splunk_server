@@ -67,12 +67,12 @@
       unique nonempty index list containing the default index.
       app={{ ludus_splunk_server_hec_app | to_json }} ({{ ludus_splunk_server_hec_app | type_debug }}),
       token_name={{ ludus_splunk_server_hec_token_name | to_json }} ({{ ludus_splunk_server_hec_token_name | type_debug }}),
-      lab_token={{ ludus_splunk_server_hec_token | to_json }} ({{ ludus_splunk_server_hec_token | type_debug }}),
       indexes={{ ludus_splunk_server_hec_indexes | to_json }} ({{ ludus_splunk_server_hec_indexes | type_debug }}),
       default_index={{ ludus_splunk_server_hec_default_index | to_json }} ({{ ludus_splunk_server_hec_default_index | type_debug }}),
       ssl={{ ludus_splunk_server_hec_ssl_enabled | to_json }} ({{ ludus_splunk_server_hec_ssl_enabled | type_debug }}),
       server_cert={{ ludus_splunk_server_hec_server_cert | to_json }} ({{ ludus_splunk_server_hec_server_cert | type_debug }}),
       version={{ ludus_splunk_server_version | to_json }}.
+  no_log: true
   when: ludus_splunk_server_hec_enabled
 
 - name: Validate HEC validation endpoint inputs
@@ -212,6 +212,7 @@
       app: "{{ ludus_splunk_server_hec_app }}"
       token_name: "{{ ludus_splunk_server_hec_token_name }}"
       indexes: "{{ ludus_splunk_server_hec_indexes | sort }}"
+  no_log: true
   when: ludus_splunk_server_hec_enabled
 
 - name: Verify Splunk service can read explicit server certificate
@@ -507,6 +508,7 @@
            ludus_splunk_server_hec_ssl_enabled,
            ludus_splunk_server_hec_server_cert,
            ludus_splunk_server_hec_verified_vendor_inputs) }}
+  no_log: true
   when: ludus_splunk_server_hec_enabled
 
 - name: Reject malformed, conflicting, or shadowed raw HEC definitions
@@ -520,6 +522,7 @@
       parser_errors={{ ludus_splunk_server_hec_raw_parse.errors | to_json }};
       owned_inputs={{ ludus_splunk_server_hec_app_path }}/local/inputs.conf;
       owned_indexes={{ ludus_splunk_server_hec_app_path }}/local/indexes.conf.
+  no_log: true
   when: ludus_splunk_server_hec_enabled
 
 - name: Inspect listener ownership on the requested HEC port
@@ -667,6 +670,7 @@
            ludus_splunk_server_receiver_port,
            ludus_splunk_server_mgmt_port,
            ludus_splunk_server_web_port) }}
+  no_log: true
   when: ludus_splunk_server_hec_enabled
 
 - name: Reject known non-HEC listener collisions before HEC writes
@@ -682,6 +686,7 @@
       receiving={{ ludus_splunk_server_receiver_port | to_json }} ({{ ludus_splunk_server_receiver_port | type_debug }}),
       management={{ ludus_splunk_server_mgmt_port | to_json }} ({{ ludus_splunk_server_mgmt_port | type_debug }}),
       web={{ ludus_splunk_server_web_port | to_json }} ({{ ludus_splunk_server_web_port | type_debug }}).
+  no_log: true
   when: ludus_splunk_server_hec_enabled
 
 - name: Classify pre-write effective HEC provenance
@@ -700,6 +705,7 @@
            ludus_splunk_server_hec_ssl_enabled,
            ludus_splunk_server_hec_server_cert,
            ludus_splunk_server_hec_verified_vendor_inputs) }}
+  no_log: true
   when: ludus_splunk_server_hec_enabled
 
 - name: Reject incompatible pre-write effective HEC provenance
@@ -715,34 +721,14 @@
       owned_inputs={{ ludus_splunk_server_hec_app_path }}/local/inputs.conf;
       owned_indexes={{ ludus_splunk_server_hec_app_path }}/local/indexes.conf;
       token_name={{ ludus_splunk_server_hec_token_name | to_json }} ({{ ludus_splunk_server_hec_token_name | type_debug }});
-      lab_token={{ ludus_splunk_server_hec_token | to_json }} ({{ ludus_splunk_server_hec_token | type_debug }});
       indexes={{ ludus_splunk_server_hec_indexes | to_json }} ({{ ludus_splunk_server_hec_indexes | type_debug }});
       port={{ ludus_splunk_server_hec_port | to_json }} ({{ ludus_splunk_server_hec_port | type_debug }}),
       normalized={{ ludus_splunk_server_hec_port | int }};
       ssl={{ ludus_splunk_server_hec_ssl_enabled | to_json }} ({{ ludus_splunk_server_hec_ssl_enabled | type_debug }});
       verified_vendor_inputs={{ ludus_splunk_server_hec_verified_vendor_inputs | to_json }};
-      raw_explicit_headers={{ ludus_splunk_server_hec_raw_parse.stanzas |
-        selectattr('stanza', 'in', ['http', 'http://' ~ ludus_splunk_server_hec_token_name] + ludus_splunk_server_hec_indexes) | list | to_json }};
-      effective_parser_stanzas={{ (ludus_splunk_server_hec_pre_inputs_parse.stanzas + ludus_splunk_server_hec_pre_indexes_parse.stanzas) |
-        selectattr('stanza', 'in', ['http', 'http://' ~ ludus_splunk_server_hec_token_name] + ludus_splunk_server_hec_indexes) | list | to_json }}.
-      Parser stanzas may include inherited setting sources; raw_explicit_headers records actual raw declarations.
-      Focused effective records (source, stanza, key, value, line):
-      {% for record in ludus_splunk_server_hec_pre_inputs_parse.records %}
-      {% if (record.stanza == 'http' and record.key_lower in ['disabled', 'port', 'enablessl', 'servercert']) or
-            (record.stanza == 'http://' ~ ludus_splunk_server_hec_token_name and record.key_lower in ['disabled', 'token', 'index', 'indexes']) %}
-      {% if record.key_lower != 'token' or record.source == ludus_splunk_server_hec_app_path ~ '/local/inputs.conf' or
-            record.value == ludus_splunk_server_hec_token %}
-      {{ record | to_json }}
-      {% else %}
-      {{ (record | combine({'value': '<unowned token withheld: external credential boundary unknown>'})) | to_json }}
-      {% endif %}
-      {% endif %}
-      {% endfor %}
-      {% for record in ludus_splunk_server_hec_pre_indexes_parse.records %}
-      {% if record.stanza in ludus_splunk_server_hec_indexes and record.key_lower in ['homepath', 'coldpath', 'thawedpath'] %}
-      {{ record | to_json }}
-      {% endif %}
-      {% endfor %}
+      Effective HEC provenance records are withheld; review the protected parser
+      state and owned paths on the host.
+  no_log: true
   when: ludus_splunk_server_hec_enabled
 
 - name: Reject Splunk cluster peer configuration
@@ -768,6 +754,7 @@
   vars:
     ludus_splunk_server_hec_btool_result: "{{ ludus_splunk_server_hec_clustering }}"
     ludus_splunk_server_hec_btool_label: server list clustering --debug
+  no_log: true
   when: ludus_splunk_server_hec_enabled
 
 - name: Read effective Splunk management TLS configuration
@@ -793,6 +780,7 @@
   vars:
     ludus_splunk_server_hec_btool_result: "{{ ludus_splunk_server_hec_management_tls }}"
     ludus_splunk_server_hec_btool_label: server list sslConfig --debug
+  no_log: true
   when: ludus_splunk_server_hec_enabled
 
 - name: Require standalone Splunk context for owned HEC app
@@ -800,6 +788,7 @@
     that:
       - ludus_splunk_server_hec_clustering.stdout is not regex('(?i)mode\\s*=\\s*(slave|peer)')
     fail_msg: Cluster peers have a different precedence tier and are not supported by this owned HEC path.
+  no_log: true
   when: ludus_splunk_server_hec_enabled
 
 - name: Require management TLS when HEC TLS is enabled
@@ -808,4 +797,5 @@
       - not ludus_splunk_server_hec_ssl_enabled or
         ludus_splunk_server_hec_management_tls.stdout is regex('(?i)enableSplunkdSSL\\s*=\\s*(true|1)')
     fail_msg: Splunk HEC TLS cannot be enabled while effective management TLS is disabled.
+  no_log: true
   when: ludus_splunk_server_hec_enabled

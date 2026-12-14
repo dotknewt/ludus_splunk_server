@@ -16,6 +16,7 @@ import yaml
 REQUIRED = {
     "defaults/main.yml", "tasks/main.yml", "handlers/main.yml", "README.md",
     "tasks/hec.yml", "tasks/hec-preflight.yml", "tasks/hec-validate.yml",
+    "tasks/hec-btool-status.yml",
     "templates/hec-inputs.conf.j2", "templates/hec-indexes.conf.j2",
     "filter_plugins/hec_config.py",
 }
@@ -94,6 +95,15 @@ def task_text(task):
     return yaml.safe_dump(task, sort_keys=True)
 
 
+def walk_tasks(tasks):
+    for task in tasks:
+        yield task
+        for section in ("block", "rescue", "always"):
+            children = task.get(section, [])
+            if isinstance(children, list):
+                yield from walk_tasks(children)
+
+
 class HecContractStatic(unittest.TestCase):
     def test_required_explicit_artifacts_exist(self):
         for name in sorted(REQUIRED):
@@ -117,19 +127,34 @@ class HecContractStatic(unittest.TestCase):
 
     def test_preflight_covers_enablement_secret_index_and_tls_inputs(self):
         tasks = ARTIFACTS.yaml(self, "tasks/hec-preflight.yml", list)
-        assertions = "\n".join(task_text(task) for task in tasks if module(task, "assert") is not None)
+        conditions = [
+            condition
+            for task in walk_tasks(tasks)
+            for condition in (module(task, "assert") or {}).get("that", [])
+        ]
         required = (
-            "ludus_splunk_server_hec_enabled", "ludus_splunk_server_hec_validate",
-            "ludus_splunk_server_hec_token", "ludus_splunk_server_hec_indexes",
-            "ludus_splunk_server_hec_default_index", "ludus_splunk_server_hec_port",
-            "ludus_splunk_server_hec_ssl_enabled", "ludus_splunk_server_hec_server_cert",
-            "ludus_splunk_server_hec_validation_endpoint", "ludus_splunk_server_hec_validate_certs",
+            "ludus_splunk_server_hec_enabled",
+            "ludus_splunk_server_hec_validate",
+            "ludus_splunk_server_hec_token",
+            "ludus_splunk_server_hec_indexes",
+            "ludus_splunk_server_hec_default_index",
+            "ludus_splunk_server_hec_port",
+            "ludus_splunk_server_hec_ssl_enabled",
+            "ludus_splunk_server_hec_server_cert",
+            "ludus_splunk_server_hec_validation_endpoint",
+            "ludus_splunk_server_hec_validate_certs",
             "ludus_splunk_server_hec_ca_path",
         )
         for variable in required:
-            self.assertIn(variable, assertions, f"preflight assertion missing {variable}")
-        self.assertRegex(assertions, r"hec_validate.*hec_enabled|hec_enabled.*hec_validate",
-                         "validation must structurally require HEC enablement")
+            self.assertTrue(
+                any(variable in str(condition) for condition in conditions),
+                f"preflight assertion missing {variable}",
+            )
+        self.assertIn(
+            "not ludus_splunk_server_hec_validate or ludus_splunk_server_hec_enabled",
+            conditions,
+            "validation must require HEC enablement",
+        )
 
     def test_bounded_helper_exposes_raw_btool_and_contract_filters(self):
         source = ARTIFACTS.read(self, "filter_plugins/hec_config.py")
@@ -230,16 +255,60 @@ class HecContractStatic(unittest.TestCase):
 
     def test_restart_notification_follows_fatal_effective_check(self):
         tasks = ARTIFACTS.yaml(self, "tasks/hec.yml", list)
-        checks = [index for index, task in enumerate(tasks)
-                  if "btool" in task_text(task) and "--debug" in task_text(task)]
-        notifiers = [index for index, task in enumerate(tasks)
-                     if "ludus_splunk_server_hec_restart" in str(task.get("notify", ""))]
-        self.assertTrue(checks, "missing post-write effective btool --debug check")
-        self.assertTrue(notifiers, "missing HEC restart notification")
-        self.assertLess(max(checks), min(notifiers), "restart notification must follow effective checks")
-        for index in checks:
-            self.assertNotEqual(tasks[index].get("failed_when"), False)
-            self.assertFalse(tasks[index].get("ignore_errors", False))
+        expected = {
+            "ludus_splunk_server_hec_effective_inputs": "inputs",
+            "ludus_splunk_server_hec_effective_indexes": "indexes",
+        }
+        gates = []
+        found = set()
+        for index, task in enumerate(tasks):
+            register = task.get("register")
+            command = module(task, "command")
+            if register not in expected or command is None:
+                continue
+            self.assertNotIn(register, found)
+            self.assertEqual(
+                command.get("argv", [])[1:],
+                ["btool", expected[register], "list", "--debug"],
+            )
+            self.assertIs(task.get("failed_when"), False)
+            self.assertFalse(task.get("ignore_errors", False))
+            self.assertLess(index + 1, len(tasks))
+            gate = tasks[index + 1]
+            self.assertEqual(
+                module(gate, "include_tasks") or module(gate, "import_tasks"),
+                "hec-btool-status.yml",
+            )
+            self.assertEqual(
+                gate.get("vars", {}).get("ludus_splunk_server_hec_btool_result"),
+                f"{{{{ {register} }}}}",
+            )
+            self.assertEqual(gate.get("when"), task.get("when"))
+            self.assertFalse(gate.get("ignore_errors", False))
+            self.assertNotIn("failed_when", gate)
+            found.add(register)
+            gates.append(index + 1)
+        self.assertEqual(found, set(expected))
+
+        status = ARTIFACTS.yaml(self, "tasks/hec-btool-status.yml", list)
+        assertions = [task for task in status if module(task, "assert") is not None]
+        self.assertEqual(len(assertions), 1)
+        assertion = module(assertions[0], "assert")
+        self.assertIn(
+            "ludus_splunk_server_hec_btool_result.rc | default(-1) == 0",
+            assertion.get("that", []),
+        )
+        self.assertNotIn("when", assertions[0])
+        self.assertFalse(assertions[0].get("ignore_errors", False))
+        self.assertNotIn("failed_when", assertions[0])
+
+        notifiers = [
+            index
+            for index, task in enumerate(tasks)
+            if "ludus_splunk_server_hec_restart" in str(task.get("notify", ""))
+        ]
+        self.assertTrue(notifiers)
+        self.assertLess(max(gates), min(notifiers))
 
     def test_effective_checks_use_structured_stanza_value_source_correlation(self):
         tasks = ARTIFACTS.yaml(self, "tasks/hec.yml", list)

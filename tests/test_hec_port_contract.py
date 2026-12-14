@@ -77,7 +77,8 @@ def port_predicates(tasks):
 
 
 def task_text(task):
-    return yaml.safe_dump(task, sort_keys=True)
+    # A wrapped YAML scalar can insert backslashes between the port and | int.
+    return yaml.safe_dump(task, sort_keys=True, width=sys.maxsize)
 
 
 class HecPortContract(unittest.TestCase):

@@ -64,6 +64,7 @@
       {{ lookup('ansible.builtin.template', 'hec-inputs.conf.j2') }}
     ludus_splunk_server_hec_check_indexes_candidate: >-
       {{ lookup('ansible.builtin.template', 'hec-indexes.conf.j2') }}
+  no_log: true
   when:
     - ludus_splunk_server_hec_enabled
     - ansible_check_mode
@@ -99,6 +100,7 @@
   diff: false
   # Scratch files compared against the active configuration; not a host change.
   changed_when: false
+  no_log: true
   when:
     - ludus_splunk_server_hec_enabled
     - not ansible_check_mode
@@ -113,6 +115,7 @@
   diff: false
   # Scratch files compared against the active configuration; not a host change.
   changed_when: false
+  no_log: true
   when:
     - ludus_splunk_server_hec_enabled
     - not ansible_check_mode
@@ -178,6 +181,7 @@
     owner: "{{ ludus_splunk_server_hec_service_user }}"
     group: "{{ ludus_splunk_server_hec_service_group }}"
     mode: '0600'
+  no_log: true
   when:
     - ludus_splunk_server_hec_enabled
     - not ansible_check_mode
@@ -192,6 +196,7 @@
     group: "{{ ludus_splunk_server_hec_service_group }}"
     mode: '0600'
   diff: false
+  no_log: true
   when:
     - ludus_splunk_server_hec_enabled
     - not ansible_check_mode
@@ -206,6 +211,7 @@
     group: "{{ ludus_splunk_server_hec_service_group }}"
     mode: '0600'
   diff: false
+  no_log: true
   when:
     - ludus_splunk_server_hec_enabled
     - not ansible_check_mode
@@ -293,6 +299,7 @@
            (ludus_splunk_server_hec_port | int),
            ludus_splunk_server_hec_ssl_enabled,
            ludus_splunk_server_hec_server_cert) }}
+  no_log: true
   when:
     - ludus_splunk_server_hec_enabled
     - not ansible_check_mode
@@ -311,14 +318,10 @@
                          ludus_splunk_server_hec_effective_indexes_parse.errors) | to_json }};
       owned_inputs={{ ludus_splunk_server_hec_app_path }}/local/inputs.conf;
       owned_indexes={{ ludus_splunk_server_hec_app_path }}/local/indexes.conf;
-      lab_token={{ ludus_splunk_server_hec_token | to_json }};
-      owned_token_records={{ ludus_splunk_server_hec_effective_inputs_parse.records |
-        selectattr('source', 'equalto', ludus_splunk_server_hec_app_path ~ '/local/inputs.conf') |
-        selectattr('stanza', 'equalto', 'http://' ~ ludus_splunk_server_hec_token_name) |
-        selectattr('key_lower', 'in', ['disabled', 'token', 'index', 'indexes']) | list | to_json }};
       port={{ ludus_splunk_server_hec_port | to_json }} ({{ ludus_splunk_server_hec_port | type_debug }}),
       normalized={{ ludus_splunk_server_hec_port | int }};
       ssl={{ ludus_splunk_server_hec_ssl_enabled | to_json }} ({{ ludus_splunk_server_hec_ssl_enabled | type_debug }}).
+  no_log: true
   when:
     - ludus_splunk_server_hec_enabled
     - not ansible_check_mode
